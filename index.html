@@ -1,0 +1,2267 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Check List Pengujian Harian Mesin X-Ray Bagasi Multi View</title>
+    <!-- Tailwind CSS untuk tata letak responsif dan komponen UI modern -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Pengaturan font dokumen resmi dan pencetakan */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif:ital,wght@0,400;0,700;1,400;1,700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+        }
+
+        .doc-font {
+            font-family: 'Noto Serif', Georgia, serif;
+        }
+
+        /* Pola latar belakang untuk bagian teknis STP/CTK agar menyerupai cetakan asli */
+        .pattern-dots {
+            background-image: radial-gradient(#475569 1px, transparent 1px);
+            background-size: 4px 4px;
+        }
+        .pattern-grid {
+            background-image: linear-gradient(to right, #64748b 1px, transparent 1px),
+                              linear-gradient(to bottom, #64748b 1px, transparent 1px);
+            background-size: 3px 3px;
+        }
+        .pattern-dense {
+            background-image: radial-gradient(#1e293b 1.2px, transparent 1.2px);
+            background-size: 2.5px 2.5px;
+        }
+
+        /* Gaya kotak centang interaktif di dalam diagram */
+        .test-checkbox {
+            cursor: pointer;
+            transition: all 0.15s ease-in-out;
+            user-select: none;
+        }
+        .test-checkbox:hover {
+            transform: scale(1.12);
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.5);
+        }
+
+        /* Optimasi tampilan saat dicetak (Print / Save as PDF) */
+        @media print {
+            body {
+                background-color: #ffffff;
+                padding: 0;
+                margin: 0;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .paper-sheet {
+                box-shadow: none !important;
+                border: none !important;
+                margin: 0 !important;
+                padding: 8mm !important;
+                width: 100% !important;
+                max-width: 100% !important;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-900 antialiased pb-12">
+
+    <!-- Bilah Kontrol Atas (Tidak ikut tercetak) -->
+    <div class="no-print sticky top-0 z-50 bg-slate-900 text-white shadow-md px-4 py-3 mb-6">
+        <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+                <span class="inline-block w-3 h-3 rounded-full bg-emerald-400"></span>
+                <h1 class="font-semibold text-sm sm:text-base">Aplikasi Digital Check List X-Ray Multi View (Kondisi Normal / Hijau)</h1>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+                <button onclick="markAllPass()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-medium px-3 py-1.5 rounded-lg transition shadow">
+                    ✓ Centang Semua Terpenuhi
+                </button>
+                <button onclick="resetForm()" class="bg-slate-700 hover:bg-slate-600 text-white font-medium px-3 py-1.5 rounded-lg transition">
+                    ↺ Reset Form
+                </button>
+                <button onclick="exportJSON()" class="bg-blue-600 hover:bg-blue-500 text-white font-medium px-3 py-1.5 rounded-lg transition shadow">
+                    { } Ekspor JSON
+                </button>
+                <button onclick="exportSpreadsheet()" class="bg-teal-600 hover:bg-teal-500 text-white font-medium px-3 py-1.5 rounded-lg transition shadow">
+                    📊 Ekspor Spreadsheet
+                </button>
+                <button onclick="openBackupModal()" class="bg-purple-600 hover:bg-purple-500 text-white font-medium px-3 py-1.5 rounded-lg transition shadow">
+                    📦 Backup 5 Tahun
+                </button>
+                <button onclick="window.print()" class="bg-amber-600 hover:bg-amber-500 text-white font-medium px-3 py-1.5 rounded-lg transition shadow">
+                    🖨️ Cetak / PDF
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Petunjuk Interaksi Singkat -->
+    <div class="no-print max-w-4xl mx-auto px-4 mb-4">
+        <div class="bg-blue-50 border border-blue-200 text-blue-900 rounded-xl p-3 text-xs sm:text-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+            <div>
+                <strong>Cara Penggunaan:</strong> Klik pada kotak-kotak uji di dalam diagram <em>Generator Atas/Bawah</em> dan <em>Generator Samping</em> untuk mengubah status: 
+                <span class="inline-block bg-white border border-slate-400 px-1.5 rounded font-mono mx-0.5">[ ]</span> Kosong &rarr; 
+                <span class="inline-block bg-emerald-100 border border-emerald-600 text-emerald-800 font-bold px-1.5 rounded mx-0.5">[✓]</span> Terpenuhi &rarr; 
+                <span class="inline-block bg-rose-100 border border-rose-600 text-rose-800 font-bold px-1.5 rounded mx-0.5">[✗]</span> Tidak Terpenuhi.
+            </div>
+            <div id="progressBadge" class="font-semibold bg-white px-2.5 py-1 rounded-lg border border-blue-200 whitespace-nowrap">
+                Terisi: 0 / 50 indikator
+            </div>
+        </div>
+    </div>
+
+    <!-- Lembar Dokumen Utama (Replika Akurat Kertas A4 -88-) -->
+    <div class="paper-sheet doc-font max-w-4xl mx-auto bg-white shadow-xl border border-slate-300 p-4 sm:p-8 rounded-sm">
+        
+        <!-- Nomor Halaman Atas -->
+        <div class="text-center font-bold text-sm sm:text-base mb-2 tracking-wider">
+            -88-
+        </div>
+
+        <!-- Tabel Header & Identitas -->
+        <table class="w-full border-collapse border border-black text-xs sm:text-sm">
+            <thead>
+                <tr>
+                    <th colspan="3" class="border border-black bg-[#a3c1ad] py-2 px-3 text-center leading-snug">
+                        <div class="font-bold text-sm sm:text-base tracking-wide text-black">CHECK LIST PENGUJIAN HARIAN</div>
+                        <div class="font-bold text-sm sm:text-base tracking-wide text-black">MESIN X-RAY BAGASI DAN CABIN <span class="italic">MULTI VIEW</span></div>
+                        <div class="font-bold text-xs sm:text-sm tracking-wide text-black">PADA KONDISI NORMAL (HIJAU)</div>
+                    </th>
+                </tr>
+                <tr>
+                    <td colspan="3" class="border border-black py-1 px-2 text-center font-semibold text-xs sm:text-sm bg-white">
+                        LEMBAR 1 DARI 1
+                    </td>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="border-y border-l border-black py-1.5 px-2.5 w-1/3 sm:w-64 font-normal">Nama Operator Penerbangan</td>
+                    <td class="border-y border-black py-1.5 px-1 w-4 text-center">:</td>
+                    <td class="border-y border-r border-black py-1 px-2">
+                        <input type="text" id="operatorName" placeholder="Masukkan nama operator penerbangan..." class="w-full bg-transparent focus:bg-blue-50 focus:outline-none px-1 py-0.5 font-sans text-xs sm:text-sm">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="border-y border-l border-black py-1.5 px-2.5 font-normal">Tanggal &amp; Waktu Pengujian</td>
+                    <td class="border-y border-black py-1.5 px-1 text-center">:</td>
+                    <td class="border-y border-r border-black py-1 px-2">
+                        <input type="text" id="testDateTime" placeholder="Contoh: 11 Desember 2026 / 07:30 WIB" class="w-full bg-transparent focus:bg-blue-50 focus:outline-none px-1 py-0.5 font-sans text-xs sm:text-sm">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="border-y border-l border-black py-1.5 px-2.5 font-normal">Lokasi Penempatan/Gedung</td>
+                    <td class="border-y border-black py-1.5 px-1 text-center">:</td>
+                    <td class="border-y border-r border-black py-1 px-2">
+                        <input type="text" id="locationName" placeholder="Contoh: Terminal 1 Keberangkatan / HBS Line 2" class="w-full bg-transparent focus:bg-blue-50 focus:outline-none px-1 py-0.5 font-sans text-xs sm:text-sm">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="border-y border-l border-black py-1.5 px-2.5 font-normal">Merk/Tipe/Nomor Seri</td>
+                    <td class="border-y border-black py-1.5 px-1 text-center">:</td>
+                    <td class="border-y border-r border-black py-1 px-2">
+                        <input type="text" id="machineSerial" placeholder="Contoh: Smiths Heimann HI-SCAN 10080 EDtS / SN: 98421" class="w-full bg-transparent focus:bg-blue-50 focus:outline-none px-1 py-0.5 font-sans text-xs sm:text-sm">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="border-y border-l border-black py-1.5 px-2.5 font-normal">Nomor dan Tanggal Sertifikat</td>
+                    <td class="border-y border-black py-1.5 px-1 text-center">:</td>
+                    <td class="border-y border-r border-black py-1 px-2">
+                        <input type="text" id="certificateInfo" placeholder="Contoh: SERT-XRAY/2026/0412 - 15 Jan 2026" class="w-full bg-transparent focus:bg-blue-50 focus:outline-none px-1 py-0.5 font-sans text-xs sm:text-sm">
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- Kotak Kontainer Diagram Pengujian -->
+        <div class="border-x border-b border-black p-2.5 sm:p-4">
+            <!-- Legenda Simbol -->
+            <div class="text-xs sm:text-sm leading-tight mb-1">
+                <div><span class="font-bold inline-block w-4">&radic;</span>: Terpenuhi</div>
+                <div><span class="font-bold inline-block w-4">&times;</span>: Tidak terpenuhi</div>
+            </div>
+
+            <!-- BAGIAN 1: GENERATOR ATAS/BAWAH -->
+            <div class="mb-4">
+                <h2 class="text-center font-bold text-xs sm:text-sm tracking-wide uppercase mb-1.5 font-sans">
+                    GENERATOR ATAS/BAWAH
+                </h2>
+                <!-- Container Diagram Scrollable pada layar sempit agar proporsi teknis STP tetap presisi -->
+                <div class="overflow-x-auto pb-1">
+                    <div id="diagram-top" class="min-w-[680px] w-full border-[1.5px] border-black bg-[#e2e4e6] p-2.5 select-none font-sans">
+                        <!-- Konten Diagram Dirender via JS agar 100% identik dan interaktif -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- BAGIAN 2: GENERATOR SAMPING -->
+            <div class="mb-2">
+                <h2 class="text-center font-bold text-xs sm:text-sm tracking-wide uppercase mb-1.5 font-sans">
+                    GENERATOR SAMPING
+                </h2>
+                <div class="overflow-x-auto pb-1">
+                    <div id="diagram-side" class="min-w-[680px] w-full border-[1.5px] border-black bg-[#e2e4e6] p-2.5 select-none font-sans">
+                        <!-- Konten Diagram Dirender via JS agar 100% identik dan interaktif -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bagian Hasil dan Catatan -->
+        <div class="border-x border-b border-black p-3 text-xs sm:text-sm">
+            <div class="flex flex-col sm:flex-row sm:items-start gap-2 mb-2">
+                <div class="w-32 font-bold shrink-0">HASIL</div>
+                <div class="w-4 hidden sm:block text-center">:</div>
+                <div class="flex-1 space-y-2">
+                    <!-- Pilihan PASS -->
+                    <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                        <span id="box-pass" onclick="manualSetResult('PASS')" class="w-6 h-4 border border-black bg-white inline-flex items-center justify-center font-bold text-xs transition"></span>
+                        <span class="italic font-bold">PASS</span>
+                        <span id="auto-badge-pass" class="hidden no-print text-[11px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded font-sans font-medium">Otomatis: Semua indikator terpenuhi</span>
+                    </label>
+                    <!-- Pilihan FAIL -->
+                    <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                        <span id="box-fail" onclick="manualSetResult('FAIL')" class="w-6 h-4 border border-black bg-white inline-flex items-center justify-center font-bold text-xs transition"></span>
+                        <span><strong class="italic">FAIL*)</strong> : Tidak dioperasikan dan hubungi personel faskampen.</span>
+                        <span id="auto-badge-fail" class="hidden no-print text-[11px] bg-rose-100 text-rose-800 border border-rose-300 px-2 py-0.5 rounded font-sans font-medium">Peringatan: Terdapat test tidak terpenuhi!</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Catatan -->
+            <div class="flex flex-col sm:flex-row sm:items-start gap-2 mt-3">
+                <div class="w-32 font-bold shrink-0">CATATAN*)</div>
+                <div class="w-4 hidden sm:block text-center">:</div>
+                <div class="flex-1">
+                    Apabila salah satu <span class="italic">test</span> tidak terpenuhi.
+                </div>
+            </div>
+        </div>
+
+        <!-- Bagian Tanda Tangan Personel Pengamanan Penerbangan -->
+        <div class="border-x border-b border-black p-3 text-xs sm:text-sm">
+            <div class="mb-6">Personel Pengamanan Penerbangan :</div>
+            
+            <!-- Baris Personel 1 -->
+            <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+                <div class="flex items-end gap-2 w-full sm:w-1/2">
+                    <span class="font-normal">1.</span>
+                    <input type="text" id="personnel1" placeholder="Nama lengkap personel 1..." class="flex-1 border-b border-dotted border-black bg-transparent focus:bg-blue-50 focus:outline-none px-1 py-0.5 font-sans text-xs sm:text-sm">
+                </div>
+                <div class="w-48 sm:w-56 flex flex-col items-center ml-auto">
+                    <canvas id="sigCanvas1" width="220" height="48" class="border-b border-dotted border-black bg-slate-50/60 hover:bg-blue-50/40 cursor-crosshair rounded-t w-full" title="Tanda tangan di sini"></canvas>
+                    <button type="button" onclick="clearSig(1)" class="no-print text-[10px] text-slate-500 hover:text-rose-600 mt-0.5 font-sans">Hapus TTD 1</button>
+                </div>
+            </div>
+
+            <!-- Baris Personel 2 -->
+            <div class="flex flex-wrap items-end justify-between gap-4">
+                <div class="flex items-end gap-2 w-full sm:w-1/2">
+                    <span class="font-normal">2.</span>
+                    <input type="text" id="personnel2" placeholder="Nama lengkap personel 2..." class="flex-1 border-b border-dotted border-black bg-transparent focus:bg-blue-50 focus:outline-none px-1 py-0.5 font-sans text-xs sm:text-sm">
+                </div>
+                <div class="w-48 sm:w-56 flex flex-col items-center ml-auto">
+                    <canvas id="sigCanvas2" width="220" height="48" class="border-b border-dotted border-black bg-slate-50/60 hover:bg-blue-50/40 cursor-crosshair rounded-t w-full" title="Tanda tangan di sini"></canvas>
+                    <button type="button" onclick="clearSig(2)" class="no-print text-[10px] text-slate-500 hover:text-rose-600 mt-0.5 font-sans">Hapus TTD 2</button>
+                </div>
+            </div>
+
+            <!-- Tombol Simpan ke Google Sheet di bawah kanvas tanda tangan -->
+            <div class="no-print mt-6 pt-4 border-t border-dashed border-slate-300 flex flex-wrap items-center justify-end gap-2 font-sans">
+                <button type="button" onclick="openGoogleSheetModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-medium px-4 py-2 rounded-lg transition shadow">
+                    ☁️ Simpan ke Google Sheet
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notifikasi Toast -->
+    <div id="toast" class="no-print hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-lg border border-slate-700"></div>
+
+    <!-- Modal Ekspor JSON -->
+    <div id="customModal" class="no-print hidden fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden">
+            <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+                <h3 class="font-semibold text-sm">Data Terstruktur JSON Check List X-Ray</h3>
+                <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
+            </div>
+            <div class="p-4">
+                <textarea id="jsonOutput" rows="14" readonly class="w-full font-mono text-xs bg-slate-900 text-emerald-300 p-3 rounded-lg border border-slate-700 focus:outline-none"></textarea>
+            </div>
+            <div class="bg-slate-50 px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
+                <button type="button" onclick="closeModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-medium px-3 py-2 rounded-lg transition">
+                    Tutup
+                </button>
+                <button type="button" onclick="copyJSON()" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-4 py-2 rounded-lg transition shadow">
+                    Salin JSON
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Arsip & Backup 5 Tahun dengan Filter Tanggal & Lokasi -->
+    <div id="backupModal" class="no-print hidden fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="bg-purple-950 text-white px-4 py-3 flex items-center justify-between">
+                <div>
+                    <h3 class="font-semibold text-sm">Arsip &amp; Backup Laporan Pengujian X-Ray (Retensi 5 Tahun)</h3>
+                    <p class="text-[11px] text-purple-200">Data tersimpan otomatis hingga 5 tahun (1.825 hari) di browser dan dapat diunduh sebagai paket backup.</p>
+                </div>
+                <button type="button" onclick="closeBackupModal()" class="text-purple-200 hover:text-white text-lg leading-none">&times;</button>
+            </div>
+
+            <!-- Panel Filter Tanggal & Lokasi -->
+            <div class="p-4 bg-slate-50 border-b border-slate-200 space-y-3 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                    <div>
+                        <label for="backupFilterDateFrom" class="block font-semibold text-slate-700 mb-1">Dari Tanggal</label>
+                        <input type="date" id="backupFilterDateFrom" onchange="renderBackupList()" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-purple-500">
+                    </div>
+                    <div>
+                        <label for="backupFilterDateTo" class="block font-semibold text-slate-700 mb-1">Sampai Tanggal</label>
+                        <input type="date" id="backupFilterDateTo" onchange="renderBackupList()" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-purple-500">
+                    </div>
+                    <div>
+                        <label for="backupFilterLocation" class="block font-semibold text-slate-700 mb-1">Lokasi Penempatan / Gedung</label>
+                        <input type="text" id="backupFilterLocation" oninput="renderBackupList()" placeholder="Ketik lokasi / gedung..." class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-purple-500">
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="resetBackupFilters()" class="w-full bg-slate-200 hover:bg-slate-300 text-slate-800 font-medium px-3 py-1.5 rounded-lg transition">
+                            Reset Filter
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600">
+                    <span id="backupSummaryCount">Menampilkan 0 arsip (retensi 5 tahun)</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="saveCurrentToBackup(true)" class="bg-purple-700 hover:bg-purple-600 text-white font-medium px-3 py-1 rounded-lg transition">
+                            + Simpan Snapshot Saat Ini
+                        </button>
+                        <button type="button" onclick="downloadFilteredBackupJSON()" class="bg-emerald-700 hover:bg-emerald-600 text-white font-medium px-3 py-1 rounded-lg transition">
+                            ⬇ Unduh Backup JSON (Terfilter)
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Daftar Riwayat Backup 1 Tahun -->
+            <div class="p-4 overflow-y-auto flex-1 space-y-2.5 text-xs" id="backupListContainer">
+                <!-- Diisi otomatis via JavaScript -->
+            </div>
+
+            <div class="bg-slate-50 px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
+                <button type="button" onclick="closeBackupModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-medium px-4 py-2 rounded-lg transition">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Kirim ke Google Sheet -->
+    <div id="gsheetModal" class="no-print hidden fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="bg-indigo-950 text-white px-4 py-3 flex items-center justify-between">
+                <h3 class="font-semibold text-sm">Simpan Laporan &amp; Gambar Diagram ke Google Sheet</h3>
+                <button type="button" onclick="closeGoogleSheetModal()" class="text-indigo-200 hover:text-white text-lg leading-none">&times;</button>
+            </div>
+            <div class="p-4 space-y-3 overflow-y-auto text-xs">
+                <div>
+                    <label for="gsheetWebhookUrl" class="block font-semibold text-slate-700 mb-1">URL Google Apps Script Web App</label>
+                    <input type="url" id="gsheetWebhookUrl" placeholder="https://script.google.com/macros/s/.../exec" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-semibold text-slate-700">Kode Google Apps Script (Salin ke Extensions &gt; Apps Script)</span>
+                        <button type="button" onclick="copyAppsScriptCode()" class="bg-slate-800 hover:bg-slate-700 text-white text-[11px] px-2.5 py-1 rounded transition">
+                            Salin Script
+                        </button>
+                    </div>
+                    <textarea id="appsScriptTemplate" rows="12" readonly class="w-full font-mono text-[11px] bg-slate-900 text-amber-300 p-2.5 rounded border border-slate-700 focus:outline-none">function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonResponse({ status: "error", message: "Payload kosong atau tidak valid." });
+    }
+
+    var data = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var tz = Session.getScriptTimeZone() || "Asia/Jakarta";
+    var id = data.identitas || {};
+    var pers = data.personel_pengamanan_penerbangan || [];
+
+    function sanitizeSegment(text, fallback) {
+      var cleaned = String(text || "")
+        .replace(/[\\/:*?"<>|]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      return cleaned || fallback;
+    }
+
+    var dateStr = Utilities.formatDate(new Date(), tz, "dd-MM-yyyy");
+    var locSegment = sanitizeSegment(id.lokasi_penempatan_gedung, "Tanpa Lokasi");
+    var officerRaw = pers[0] || pers[1] || id.nama_operator_penerbangan || "Tanpa Petugas";
+    var officerSegment = sanitizeSegment(officerRaw, "Tanpa Petugas");
+
+    // Format unik nama tab & laporan: Lokasi - Tanggal - Nama Petugas
+    var baseName = (locSegment + " - " + dateStr + " - " + officerSegment).slice(0, 95);
+    var sheetName = baseName;
+    var counter = 2;
+    while (ss.getSheetByName(sheetName)) {
+      sheetName = (baseName.slice(0, 90) + " (" + counter + ")").slice(0, 99);
+      counter++;
+    }
+
+    var sheet = ss.insertSheet(sheetName);
+    sheet.setHiddenGridlines(false);
+
+    // Lebar kolom proporsional agar seluruh lebar diagram & tanda tangan muat rapi
+    sheet.setColumnWidth(1, 210);
+    sheet.setColumnWidth(2, 28);
+    sheet.setColumnWidth(3, 330);
+    sheet.setColumnWidth(4, 210);
+
+    function insertBase64Image(dataUrl, row, col, widthPx, heightPx, offsetX, offsetY) {
+      if (!dataUrl || typeof dataUrl !== "string" || dataUrl.indexOf("base64,") === -1) return;
+      try {
+        var parts = dataUrl.split(",");
+        var mimeMatch = parts[0].match(/data:(.*?);base64/);
+        var mimeType = mimeMatch && mimeMatch[1] ? mimeMatch[1] : "image/jpeg";
+        var bytes = Utilities.base64Decode(parts[1]);
+        var blob = Utilities.newBlob(bytes, mimeType, "xray_" + row + "_" + col + (mimeType.indexOf("jpeg") !== -1 ? ".jpg" : ".png"));
+
+        var img = sheet.insertImage(blob, col, row);
+        img.setWidth(widthPx);
+        img.setHeight(heightPx);
+        if (typeof img.setAnchorCellXOffset === "function" && typeof offsetX === "number") {
+          img.setAnchorCellXOffset(offsetX);
+        }
+        if (typeof img.setAnchorCellYOffset === "function" && typeof offsetY === "number") {
+          img.setAnchorCellYOffset(offsetY);
+        }
+
+        // Konversi piksel ke poin baris (~0.75 pt/px) + margin atas/bawah
+        var neededRowPt = Math.round(heightPx * 0.76) + 14;
+        if (sheet.getRowHeight(row) < neededRowPt) {
+          sheet.setRowHeight(row, neededRowPt);
+        }
+      } catch (imgErr) {
+        sheet.getRange(row, col).setValue("[Gambar gagal disisipkan: " + imgErr.message + "]");
+      }
+    }
+
+    // Baris 1: Nomor halaman -88-
+    sheet.getRange("A1:D1").merge()
+      .setValue("-88-")
+      .setFontFamily("Noto Serif")
+      .setFontSize(12)
+      .setFontWeight("bold")
+      .setHorizontalAlignment("center")
+      .setVerticalAlignment("middle");
+    sheet.setRowHeight(1, 24);
+
+    // Baris 2: Judul utama dengan latar hijau lembut (#a3c1ad)
+    sheet.getRange("A2:D2").merge()
+      .setValue("CHECK LIST PENGUJIAN HARIAN\nMESIN X-RAY BAGASI DAN CABIN MULTI VIEW\nPADA KONDISI NORMAL (HIJAU)")
+      .setFontFamily("Noto Serif")
+      .setFontSize(11)
+      .setFontWeight("bold")
+      .setBackground("#a3c1ad")
+      .setFontColor("#000000")
+      .setHorizontalAlignment("center")
+      .setVerticalAlignment("middle");
+    sheet.setRowHeight(2, 54);
+
+    // Baris 3: LEMBAR 1 DARI 1
+    sheet.getRange("A3:D3").merge()
+      .setValue(data.lembar || "LEMBAR 1 DARI 1")
+      .setFontFamily("Noto Serif")
+      .setFontSize(10)
+      .setFontWeight("bold")
+      .setBackground("#ffffff")
+      .setHorizontalAlignment("center")
+      .setVerticalAlignment("middle");
+    sheet.setRowHeight(3, 24);
+
+    // Baris 4-8: Identitas pengujian
+    var identityRows = [
+      ["Nama Operator Penerbangan", ":", id.nama_operator_penerbangan || ""],
+      ["Tanggal & Waktu Pengujian", ":", id.tanggal_waktu_pengujian || ""],
+      ["Lokasi Penempatan/Gedung", ":", id.lokasi_penempatan_gedung || ""],
+      ["Merk/Tipe/Nomor Seri", ":", id.merk_tipe_nomor_seri || ""],
+      ["Nomor dan Tanggal Sertifikat", ":", id.nomor_tanggal_sertifikat || ""]
+    ];
+    for (var i = 0; i < identityRows.length; i++) {
+      var r = 4 + i;
+      sheet.getRange(r, 1).setValue(identityRows[i][0])
+        .setFontFamily("Noto Serif").setFontSize(10).setVerticalAlignment("middle");
+      sheet.getRange(r, 2).setValue(identityRows[i][1])
+        .setFontFamily("Noto Serif").setFontSize(10).setHorizontalAlignment("center").setVerticalAlignment("middle");
+      sheet.getRange(r, 3, 1, 2).merge().setValue(identityRows[i][2])
+        .setFontFamily("Inter").setFontSize(10).setVerticalAlignment("middle");
+      sheet.setRowHeight(r, 24);
+    }
+
+    // Baris 9: Legenda simbol √ dan ×
+    sheet.getRange("A9:D9").merge()
+      .setValue("√ : Terpenuhi\n× : Tidak terpenuhi")
+      .setFontFamily("Noto Serif")
+      .setFontSize(10)
+      .setVerticalAlignment("middle");
+    sheet.setRowHeight(9, 36);
+
+    // Baris 10-11: GENERATOR ATAS/BAWAH
+    var imgs = data.diagram_images || {};
+    sheet.getRange("A10:D10").merge()
+      .setValue("GENERATOR ATAS/BAWAH")
+      .setFontFamily("Inter")
+      .setFontSize(10)
+      .setFontWeight("bold")
+      .setHorizontalAlignment("center")
+      .setVerticalAlignment("middle");
+    sheet.setRowHeight(10, 22);
+
+    sheet.getRange("A11:D11").merge().setBackground("#e2e4e6").setVerticalAlignment("middle");
+    insertBase64Image(imgs.generator_atas_bawah, 11, 1, 760, 332, 10, 8);
+
+    // Baris 12-13: GENERATOR SAMPING
+    sheet.getRange("A12:D12").merge()
+      .setValue("GENERATOR SAMPING")
+      .setFontFamily("Inter")
+      .setFontSize(10)
+      .setFontWeight("bold")
+      .setHorizontalAlignment("center")
+      .setVerticalAlignment("middle");
+    sheet.setRowHeight(12, 22);
+
+    sheet.getRange("A13:D13").merge().setBackground("#e2e4e6").setVerticalAlignment("middle");
+    insertBase64Image(imgs.generator_samping, 13, 1, 760, 332, 10, 8);
+
+    // Baris 14-15: HASIL & CATATAN*)
+    var hasilText = String(data.hasil_evaluasi || "");
+    var isPass = hasilText.indexOf("PASS") === 0;
+    var isFail = hasilText.indexOf("FAIL") === 0;
+    var passMark = isPass ? "[√]" : "[  ]";
+    var failMark = isFail ? "[√]" : "[  ]";
+
+    sheet.getRange("A14").setValue("HASIL")
+      .setFontFamily("Noto Serif").setFontSize(10).setFontWeight("bold").setVerticalAlignment("top");
+    sheet.getRange("B14").setValue(":")
+      .setFontFamily("Noto Serif").setFontSize(10).setHorizontalAlignment("center").setVerticalAlignment("top");
+    sheet.getRange("C14:D14").merge()
+      .setValue(passMark + " PASS\n" + failMark + " FAIL*) : Tidak dioperasikan dan hubungi personel faskampen.")
+      .setFontFamily("Noto Serif").setFontSize(10).setVerticalAlignment("middle");
+    sheet.setRowHeight(14, 38);
+
+    sheet.getRange("A15").setValue("CATATAN*)")
+      .setFontFamily("Noto Serif").setFontSize(10).setFontWeight("bold").setVerticalAlignment("middle");
+    sheet.getRange("B15").setValue(":")
+      .setFontFamily("Noto Serif").setFontSize(10).setHorizontalAlignment("center").setVerticalAlignment("middle");
+    sheet.getRange("C15:D15").merge()
+      .setValue("Apabila salah satu test tidak terpenuhi.")
+      .setFontFamily("Noto Serif").setFontSize(10).setVerticalAlignment("middle");
+    sheet.setRowHeight(15, 24);
+
+    // Baris 16-18: Personel Pengamanan Penerbangan & Tanda Tangan di sisi kanan
+    sheet.getRange("A16:D16").merge()
+      .setValue("Personel Pengamanan Penerbangan :")
+      .setFontFamily("Noto Serif").setFontSize(10).setVerticalAlignment("middle");
+    sheet.setRowHeight(16, 24);
+
+    sheet.getRange("A17:C17").merge()
+      .setValue("1. " + (pers[0] || "...................................................."))
+      .setFontFamily("Noto Serif").setFontSize(10).setVerticalAlignment("middle");
+    sheet.getRange("D17").setValue("").setHorizontalAlignment("center").setVerticalAlignment("middle");
+    sheet.setRowHeight(17, 46);
+    if (data.tanda_tangan && data.tanda_tangan.personel_1) {
+      insertBase64Image(data.tanda_tangan.personel_1, 17, 4, 150, 38, 15, 6);
+    }
+
+    sheet.getRange("A18:C18").merge()
+      .setValue("2. " + (pers[1] || "...................................................."))
+      .setFontFamily("Noto Serif").setFontSize(10).setVerticalAlignment("middle");
+    sheet.getRange("D18").setValue("").setHorizontalAlignment("center").setVerticalAlignment("middle");
+    sheet.setRowHeight(18, 46);
+    if (data.tanda_tangan && data.tanda_tangan.personel_2) {
+      insertBase64Image(data.tanda_tangan.personel_2, 18, 4, 150, 38, 15, 6);
+    }
+
+    // Batas luar formulir & pemisah bagian sesuai lembar dokumen
+    sheet.getRange("A1:D18").setBorder(true, true, true, true, false, false, "#000000", SpreadsheetApp.BorderStyle.SOLID);
+    sheet.getRange("A2:D2").setBorder(true, true, true, true, null, null, "#000000", SpreadsheetApp.BorderStyle.SOLID);
+    sheet.getRange("A3:D3").setBorder(true, true, true, true, null, null, "#000000", SpreadsheetApp.BorderStyle.SOLID);
+    sheet.getRange("A4:D8").setBorder(true, true, true, true, false, true, "#000000", SpreadsheetApp.BorderStyle.SOLID);
+    sheet.getRange("A9:D13").setBorder(true, true, true, true, false, false, "#000000", SpreadsheetApp.BorderStyle.SOLID);
+    sheet.getRange("A14:D15").setBorder(true, true, true, true, false, false, "#000000", SpreadsheetApp.BorderStyle.SOLID);
+    sheet.getRange("A16:D18").setBorder(true, true, true, true, false, false, "#000000", SpreadsheetApp.BorderStyle.SOLID);
+
+    SpreadsheetApp.flush();
+
+    // Ekspor lembar laporan menjadi file PDF otomatis ke folder Google Drive
+    var pdfInfo = exportSheetToDrivePdf(ss, sheet, sheetName, tz);
+
+    return jsonResponse({
+      status: "success",
+      sheet: sheetName,
+      pdfName: pdfInfo ? pdfInfo.name : null,
+      pdfUrl: pdfInfo ? pdfInfo.url : null
+    });
+  } catch (err) {
+    return jsonResponse({ status: "error", message: err && err.message ? err.message : String(err) });
+  } finally {
+    try { lock.releaseLock(); } catch (_) {}
+  }
+}
+
+function getOrCreatePdfFolder(parentFolder, folderName) {
+  var iter = parentFolder.getFoldersByName(folderName);
+  if (iter.hasNext()) return iter.next();
+  return parentFolder.createFolder(folderName);
+}
+
+function exportSheetToDrivePdf(ss, sheet, reportBaseName, tz) {
+  try {
+    var ssFile = DriveApp.getFileById(ss.getId());
+    var parents = ssFile.getParents();
+    var rootFolder = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
+
+    var yearStr = Utilities.formatDate(new Date(), tz, "yyyy");
+    var archiveFolder = getOrCreatePdfFolder(rootFolder, "Arsip PDF Check List X-Ray");
+    var yearFolder = getOrCreatePdfFolder(archiveFolder, yearStr);
+
+    var pdfFileName = (reportBaseName + ".pdf").slice(0, 140);
+
+    var url = "https://docs.google.com/spreadsheets/d/" + ss.getId() + "/export?format=pdf" +
+      "&size=A4" +
+      "&portrait=true" +
+      "&fitw=true" +
+      "&sheetnames=false" +
+      "&printtitle=false" +
+      "&pagenumbers=false" +
+      "&gridlines=false" +
+      "&fzr=false" +
+      "&gid=" + sheet.getSheetId();
+
+    var token = ScriptApp.getOAuthToken();
+    var response = UrlFetchApp.fetch(url, {
+      headers: { Authorization: "Bearer " + token },
+      muteHttpExceptions: true
+    });
+
+    if (response.getResponseCode() !== 200) {
+      return null;
+    }
+
+    var pdfBlob = response.getBlob().setName(pdfFileName).setContentType("application/pdf");
+    var pdfFile = yearFolder.createFile(pdfBlob);
+    return {
+      name: pdfFile.getName(),
+      url: pdfFile.getUrl()
+    };
+  } catch (pdfErr) {
+    return null;
+  }
+}
+
+function doGet(e) {
+  return jsonResponse({ status: "ok", message: "Web App Check List X-Ray aktif." });
+}
+
+function jsonResponse(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}</textarea>
+                </div>
+
+                <div id="gsheetStatusBox" class="hidden text-xs rounded-lg p-2.5 border"></div>
+            </div>
+            <div class="bg-slate-50 px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
+                <button type="button" onclick="closeGoogleSheetModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-medium px-3 py-2 rounded-lg transition">
+                    Batal
+                </button>
+                <button type="button" id="btnSendGSheet" onclick="sendToGoogleSheet()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-lg transition shadow">
+                    Kirim Sekarang ke Google Sheet
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const BACKUP_1Y_STORAGE_KEY = 'xray_checklist_backup_5year_v1';
+        const AUTO_DRAFT_STORAGE_KEY = 'xray_checklist_autodraft_v1';
+        const ONE_YEAR_MS = 5 * 365 * 24 * 60 * 60 * 1000;
+
+        /**
+         * Mengambil daftar arsip backup yang masih berada dalam masa retensi 5 tahun
+         */
+        function getOneYearBackups() {
+            try {
+                const raw = localStorage.getItem(BACKUP_1Y_STORAGE_KEY);
+                if (!raw) return [];
+                const parsed = JSON.parse(raw);
+                if (!Array.isArray(parsed)) return [];
+                const cutoff = Date.now() - ONE_YEAR_MS;
+                const valid = parsed.filter(item => {
+                    if (!item || !item.savedAt) return false;
+                    const ts = new Date(item.savedAt).getTime();
+                    return !Number.isNaN(ts) && ts >= cutoff;
+                });
+                if (valid.length !== parsed.length) {
+                    localStorage.setItem(BACKUP_1Y_STORAGE_KEY, JSON.stringify(valid));
+                }
+                return valid;
+            } catch (_) {
+                return [];
+            }
+        }
+
+        /**
+         * Mengambil tanggal format YYYY-MM-DD dari catatan arsip untuk keperluan filter
+         */
+        function extractRecordDateISO(item) {
+            if (item && item.savedAt) {
+                const d = new Date(item.savedAt);
+                if (!Number.isNaN(d.getTime())) {
+                    return d.toISOString().slice(0, 10);
+                }
+            }
+            return new Date().toISOString().slice(0, 10);
+        }
+
+        /**
+         * Menyaring arsip backup berdasarkan rentang tanggal dan kata kunci lokasi/gedung
+         */
+        function getFilteredBackups() {
+            const list = getOneYearBackups();
+            const fromVal = document.getElementById('backupFilterDateFrom')?.value || '';
+            const toVal = document.getElementById('backupFilterDateTo')?.value || '';
+            const locVal = (document.getElementById('backupFilterLocation')?.value || '').trim().toLowerCase();
+
+            return list.filter(item => {
+                const recDate = extractRecordDateISO(item);
+                if (fromVal && recDate < fromVal) return false;
+                if (toVal && recDate > toVal) return false;
+                if (locVal) {
+                    const locText = String(item?.identitas?.lokasi_penempatan_gedung || '').toLowerCase();
+                    if (!locText.includes(locVal)) return false;
+                }
+                return true;
+            });
+        }
+
+        /**
+         * Menyimpan snapshot laporan saat ini ke penyimpanan backup 5 tahun di browser
+         */
+        async function saveCurrentToBackup(notifyUser = true) {
+            try {
+                const boxPass = document.getElementById('box-pass')?.innerHTML !== '';
+                const boxFail = document.getElementById('box-fail')?.innerHTML !== '';
+                const sig1Url = hasSignatureStroke('sigCanvas1') ? (document.getElementById('sigCanvas1')?.toDataURL('image/png') || '') : '';
+                const sig2Url = hasSignatureStroke('sigCanvas2') ? (document.getElementById('sigCanvas2')?.toDataURL('image/png') || '') : '';
+
+                const record = {
+                    id: 'bk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                    savedAt: new Date().toISOString(),
+                    dokumen: "CHECK LIST PENGUJIAN HARIAN MESIN X-RAY BAGASI DAN CABIN MULTI VIEW PADA KONDISI NORMAL (HIJAU)",
+                    halaman: "-88-",
+                    lembar: "LEMBAR 1 DARI 1",
+                    identitas: {
+                        nama_operator_penerbangan: document.getElementById('operatorName')?.value || '',
+                        tanggal_waktu_pengujian: document.getElementById('testDateTime')?.value || '',
+                        lokasi_penempatan_gedung: document.getElementById('locationName')?.value || '',
+                        merk_tipe_nomor_seri: document.getElementById('machineSerial')?.value || '',
+                        nomor_tanggal_sertifikat: document.getElementById('certificateInfo')?.value || ''
+                    },
+                    testStates: { ...testStates },
+                    manualOverrideResult: manualOverrideResult,
+                    pengujian: {
+                        generator_atas_bawah: filterStatesByPrefix('top_'),
+                        generator_samping: filterStatesByPrefix('side_')
+                    },
+                    hasil_evaluasi: boxFail ? "FAIL" : (boxPass ? "PASS" : "BELUM LENGKAP"),
+                    personel_pengamanan_penerbangan: [
+                        document.getElementById('personnel1')?.value || '',
+                        document.getElementById('personnel2')?.value || ''
+                    ],
+                    tanda_tangan: {
+                        personel_1: sig1Url,
+                        personel_2: sig2Url
+                    }
+                };
+
+                const currentList = getOneYearBackups();
+                currentList.unshift(record);
+                localStorage.setItem(BACKUP_1Y_STORAGE_KEY, JSON.stringify(currentList));
+
+                if (notifyUser) {
+                    renderBackupList();
+                    showToast('Snapshot laporan berhasil disimpan ke Backup 5 Tahun');
+                }
+                return true;
+            } catch (_) {
+                if (notifyUser) {
+                    showToast('Gagal menyimpan snapshot backup (kuota penyimpanan penuh)');
+                }
+                return false;
+            }
+        }
+
+        /**
+         * Menyimpan draf otomatis ke browser agar data tidak hilang jika admin lupa menyimpan
+         */
+        function saveAutoDraft() {
+            try {
+                const draft = {
+                    savedAt: new Date().toISOString(),
+                    identitas: {
+                        nama_operator_penerbangan: document.getElementById('operatorName')?.value || '',
+                        tanggal_waktu_pengujian: document.getElementById('testDateTime')?.value || '',
+                        lokasi_penempatan_gedung: document.getElementById('locationName')?.value || '',
+                        merk_tipe_nomor_seri: document.getElementById('machineSerial')?.value || '',
+                        nomor_tanggal_sertifikat: document.getElementById('certificateInfo')?.value || ''
+                    },
+                    testStates: { ...testStates },
+                    manualOverrideResult: manualOverrideResult,
+                    personel: [
+                        document.getElementById('personnel1')?.value || '',
+                        document.getElementById('personnel2')?.value || ''
+                    ]
+                };
+                localStorage.setItem(AUTO_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+            } catch (_) {}
+        }
+
+        /**
+         * Memulihkan draf otomatis terakhir bila tersedia saat halaman dibuka
+         */
+        function loadAutoDraftIfAny() {
+            try {
+                const raw = localStorage.getItem(AUTO_DRAFT_STORAGE_KEY);
+                if (!raw) return false;
+                const draft = JSON.parse(raw);
+                if (!draft || !draft.identitas) return false;
+
+                const hasAnyContent =
+                    Boolean(draft.identitas.nama_operator_penerbangan) ||
+                    Boolean(draft.identitas.lokasi_penempatan_gedung) ||
+                    Boolean(draft.identitas.merk_tipe_nomor_seri) ||
+                    Boolean(draft.identitas.nomor_tanggal_sertifikat) ||
+                    Boolean(draft.personel?.[0]) ||
+                    Boolean(draft.personel?.[1]) ||
+                    Object.values(draft.testStates || {}).some(v => v !== null);
+
+                if (!hasAnyContent) return false;
+
+                if (draft.identitas.nama_operator_penerbangan) document.getElementById('operatorName').value = draft.identitas.nama_operator_penerbangan;
+                if (draft.identitas.tanggal_waktu_pengujian) document.getElementById('testDateTime').value = draft.identitas.tanggal_waktu_pengujian;
+                if (draft.identitas.lokasi_penempatan_gedung) document.getElementById('locationName').value = draft.identitas.lokasi_penempatan_gedung;
+                if (draft.identitas.merk_tipe_nomor_seri) document.getElementById('machineSerial').value = draft.identitas.merk_tipe_nomor_seri;
+                if (draft.identitas.nomor_tanggal_sertifikat) document.getElementById('certificateInfo').value = draft.identitas.nomor_tanggal_sertifikat;
+                if (draft.personel?.[0]) document.getElementById('personnel1').value = draft.personel[0];
+                if (draft.personel?.[1]) document.getElementById('personnel2').value = draft.personel[1];
+
+                Object.keys(testStates).forEach(k => {
+                    if (draft.testStates && k in draft.testStates) {
+                        testStates[k] = draft.testStates[k];
+                        updateCheckboxUI(k);
+                    }
+                });
+                manualOverrideResult = draft.manualOverrideResult || null;
+                evaluateOverallResult();
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        function bindAutoDraftListeners() {
+            ['operatorName', 'testDateTime', 'locationName', 'machineSerial', 'certificateInfo', 'personnel1', 'personnel2'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.addEventListener('input', saveAutoDraft);
+                    el.addEventListener('change', saveAutoDraft);
+                }
+            });
+            window.addEventListener('beforeunload', () => {
+                saveAutoDraft();
+            });
+        }
+
+        /**
+         * Merender daftar riwayat backup yang sesuai filter tanggal dan lokasi
+         */
+        function renderBackupList() {
+            const container = document.getElementById('backupListContainer');
+            const summaryEl = document.getElementById('backupSummaryCount');
+            if (!container) return;
+
+            const all = getOneYearBackups();
+            const filtered = getFilteredBackups();
+
+            if (summaryEl) {
+                summaryEl.textContent = `Menampilkan ${filtered.length} dari ${all.length} arsip (retensi 5 tahun)`;
+            }
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 text-slate-500 border border-dashed border-slate-300 rounded-xl bg-slate-50">
+                        Tidak ada data backup 1 tahun yang cocok dengan filter tanggal atau lokasi.
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(item => {
+                const recDate = extractRecordDateISO(item);
+                const loc = item?.identitas?.lokasi_penempatan_gedung || 'Lokasi belum diisi';
+                const op = item?.identitas?.nama_operator_penerbangan || 'Operator tidak tercatat';
+                const dtText = item?.identitas?.tanggal_waktu_pengujian || recDate;
+                const status = item?.hasil_evaluasi || 'BELUM LENGKAP';
+                const badgeClass = status === 'PASS'
+                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                    : (status === 'FAIL' ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-slate-200 text-slate-700 border-slate-300');
+
+                return `
+                    <div class="border border-slate-200 rounded-xl p-3 bg-white hover:border-purple-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="space-y-0.5">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-bold text-slate-900">${escapeHtml(loc)}</span>
+                                <span class="text-[11px] px-2 py-0.5 rounded border font-semibold ${badgeClass}">${escapeHtml(status)}</span>
+                                <span class="text-[11px] text-slate-500 font-mono">Tgl: ${escapeHtml(recDate)}</span>
+                            </div>
+                            <div class="text-[11px] text-slate-600">
+                                Waktu Uji: <span class="font-medium">${escapeHtml(dtText)}</span> &bull; Operator: <span class="font-medium">${escapeHtml(op)}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" onclick="restoreBackupRecord('${escapeHtml(item.id)}')" class="bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded-lg font-medium transition">
+                                Pulihkan ke Form
+                            </button>
+                            <button type="button" onclick="deleteBackupRecord('${escapeHtml(item.id)}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-2.5 py-1.5 rounded-lg font-medium transition">
+                                Hapus
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function resetBackupFilters() {
+            const fromEl = document.getElementById('backupFilterDateFrom');
+            const toEl = document.getElementById('backupFilterDateTo');
+            const locEl = document.getElementById('backupFilterLocation');
+            if (fromEl) fromEl.value = '';
+            if (toEl) toEl.value = '';
+            if (locEl) locEl.value = '';
+            renderBackupList();
+        }
+
+        function restoreBackupRecord(recordId) {
+            const list = getOneYearBackups();
+            const found = list.find(x => x.id === recordId);
+            if (!found) return;
+
+            document.getElementById('operatorName').value = found.identitas?.nama_operator_penerbangan || '';
+            document.getElementById('testDateTime').value = found.identitas?.tanggal_waktu_pengujian || '';
+            document.getElementById('locationName').value = found.identitas?.lokasi_penempatan_gedung || '';
+            document.getElementById('machineSerial').value = found.identitas?.merk_tipe_nomor_seri || '';
+            document.getElementById('certificateInfo').value = found.identitas?.nomor_tanggal_sertifikat || '';
+            document.getElementById('personnel1').value = found.personel_pengamanan_penerbangan?.[0] || '';
+            document.getElementById('personnel2').value = found.personel_pengamanan_penerbangan?.[1] || '';
+
+            Object.keys(testStates).forEach(k => {
+                testStates[k] = (found.testStates && k in found.testStates) ? found.testStates[k] : null;
+                updateCheckboxUI(k);
+            });
+
+            manualOverrideResult = found.manualOverrideResult || null;
+            evaluateOverallResult();
+
+            clearSig(1);
+            clearSig(2);
+            if (found.tanda_tangan?.personel_1) {
+                const img1 = new Image();
+                img1.onload = () => document.getElementById('sigCanvas1')?.getContext('2d')?.drawImage(img1, 0, 0);
+                img1.src = found.tanda_tangan.personel_1;
+            }
+            if (found.tanda_tangan?.personel_2) {
+                const img2 = new Image();
+                img2.onload = () => document.getElementById('sigCanvas2')?.getContext('2d')?.drawImage(img2, 0, 0);
+                img2.src = found.tanda_tangan.personel_2;
+            }
+
+            closeBackupModal();
+            showToast('Data backup berhasil dipulihkan ke formulir');
+        }
+
+        function deleteBackupRecord(recordId) {
+            const list = getOneYearBackups().filter(x => x.id !== recordId);
+            try {
+                localStorage.setItem(BACKUP_1Y_STORAGE_KEY, JSON.stringify(list));
+            } catch (_) {}
+            renderBackupList();
+            showToast('Arsip backup dihapus');
+        }
+
+        function downloadFilteredBackupJSON() {
+            const filtered = getFilteredBackups();
+            const exportObj = {
+                periode_retensi: '5 Tahun (1.825 Hari)',
+                dieksport_pada: new Date().toISOString(),
+                jumlah_data: filtered.length,
+                data: filtered
+            };
+            const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `backup_xray_5tahun_${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`Mengunduh ${filtered.length} data backup JSON`);
+        }
+
+        function openBackupModal() {
+            const modal = document.getElementById('backupModal');
+            if (!modal) return;
+            renderBackupList();
+            modal.classList.remove('hidden');
+        }
+
+        function closeBackupModal() {
+            const modal = document.getElementById('backupModal');
+            if (modal) {
+                modal.classList.add('hidden');
+            }
+        }
+
+        /**
+         * State penyimpanan status setiap kotak centang pada kedua generator.
+         * Nilai status: null (kosong), 'pass' (✓), 'fail' (✗)
+         */
+        const testStates = {};
+        let manualOverrideResult = null;
+
+        /**
+         * Fungsi pembantu untuk membuat kotak centang interaktif
+         * @param {string} id - ID unik kotak centang
+         * @param {string} extraClasses - Kelas CSS tambahan untuk ukuran/posisi
+         */
+        function createCheckboxHTML(id, extraClasses = "w-4 h-4") {
+            if (!(id in testStates)) {
+                testStates[id] = null;
+            }
+            return `<div id="${id}" onclick="toggleCheck('${id}')" title="Klik untuk ubah status (Kosong / ✓ / ✗)" 
+                class="test-checkbox bg-white border border-black inline-flex items-center justify-center font-bold text-[11px] leading-none text-black ${extraClasses}">
+            </div>`;
+        }
+
+        /**
+         * Merender Diagram Teknis STP/CTK lengkap untuk masing-masing generator
+         * Mencakup: TEST 2a (SALT/SUGAR), TEST 2b, TEST 3 (14-30), TEST 1a (AWG 36-24),
+         * TEST 1b (4.7mm, 7.9mm, 11.1mm), TEST 4 (1.5mm, 2.0mm, 1.0mm gaps), dan TEST 5 (0.05mm, 0.10mm, 0.15mm).
+         */
+        function renderGeneratorDiagram(prefix) {
+            // Data kolom TEST 3 (14 sampai 30) sesuai gambar
+            const test3Cols = [
+                { label: '14', bg: 'bg-[#e5e7eb]', pattern: '' },
+                { label: '16', bg: 'bg-[#d1d5db]', pattern: 'pattern-dots' },
+                { label: '18', bg: 'bg-[#cbd5e1]', pattern: 'pattern-grid' },
+                { label: '20', bg: 'bg-[#64748b]', pattern: 'pattern-dense' },
+                { label: '22', bg: 'bg-[#475569]', pattern: 'pattern-dense' },
+                { label: '24', bg: 'bg-[#334155]', pattern: '' },
+                { label: '26', bg: 'bg-[#27272a]', pattern: '' },
+                { label: '28', bg: 'bg-[#18181b]', pattern: '' },
+                { label: '30', bg: 'bg-[#09090b]', pattern: '' }
+            ];
+
+            // Data baris AWG untuk TEST 1a & 1b
+            const awgRows = ['36', '32', '30', '24'];
+
+            return `
+            <div class="flex flex-col gap-2 text-black">
+                <!-- BARIS ATAS: TEST 2a, TEST 2b (kiri) dan TEST 3 (kanan) -->
+                <div class="grid grid-cols-12 gap-3 items-start">
+                    
+                    <!-- KIRI ATAS: TEST 2a & TEST 2b -->
+                    <div class="col-span-5 flex flex-col items-center">
+                        <div class="font-bold text-[11px] tracking-wide mb-0.5">TEST 2a</div>
+                        <!-- Blok SALT & SUGAR dengan outline putus-putus sesuai gambar -->
+                        <div class="relative flex items-center justify-center border border-black bg-[#9ca3af] p-1 w-48 h-12">
+                            <!-- Garis putus-putus oval melingkupi area tengah TEST 2a -->
+                            <div class="absolute -inset-x-2 -inset-y-1 border border-dashed border-black rounded-full pointer-events-none"></div>
+                            
+                            <!-- Sisi Kiri: SALT -->
+                            <div class="flex-1 h-full bg-[#6b7280] pattern-grid border-r border-black flex items-center justify-center relative">
+                                <span class="bg-white/90 border border-black px-1 py-0.5 text-[8px] font-bold tracking-tighter -rotate-90">SALT</span>
+                            </div>
+                            
+                            <!-- Kotak Centang Tengah TEST 2a -->
+                            <div class="mx-1.5 z-10">
+                                ${createCheckboxHTML(`${prefix}_t2a`, 'w-4 h-4')}
+                            </div>
+
+                            <!-- Sisi Kanan: SUGAR -->
+                            <div class="flex-1 h-full bg-[#9ca3af] pattern-dots border-l border-black flex items-center justify-center relative">
+                                <span class="bg-white/90 border border-black px-1 py-0.5 text-[8px] font-bold tracking-tighter -rotate-90">SUGAR</span>
+                            </div>
+                        </div>
+
+                        <!-- TEST 2b (Posisi rata kanan sejajar blok TEST 2a sesuai gambar) -->
+                        <div class="flex items-center justify-end w-48 mt-1.5 gap-1.5 pr-1">
+                            <span class="font-bold text-[11px]">TEST 2b</span>
+                            ${createCheckboxHTML(`${prefix}_t2b`, 'w-4 h-4')}
+                        </div>
+                    </div>
+
+                    <!-- KANAN ATAS: TEST 3 (Gradasi Step Wedge 14 - 30) -->
+                    <div class="col-span-7 flex flex-col items-center">
+                        <div class="font-bold text-[11px] tracking-wide mb-0.5">TEST 3</div>
+                        <div class="relative w-full border border-black grid grid-cols-9 h-12">
+                            <!-- Oval putus-putus di kolom 14, 16, 18 sesuai gambar asli -->
+                            <div class="absolute left-0 top-0 w-[34%] h-full border border-dashed border-black rounded-full pointer-events-none z-10"></div>
+                            
+                            ${test3Cols.map(col => `
+                                <div class="${col.bg} ${col.pattern} border-r last:border-r-0 border-black/60 flex flex-col items-center justify-start pt-1">
+                                    ${createCheckboxHTML(`${prefix}_t3_${col.label}`, 'w-3.5 h-3.5')}
+                                </div>
+                            `).join('')}
+                        </div>
+                        <!-- Label Angka 14 - 30 (Posisi vertikal diputar -90deg sesuai gambar asli) -->
+                        <div class="w-full grid grid-cols-9 text-center text-[9px] font-bold mt-1 h-4 items-center">
+                            ${test3Cols.map(col => `<span class="-rotate-90 inline-block">${col.label}</span>`).join('')}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BARIS BAWAH: TEST 1a & 1b (Kiri), TEST 4 (Tengah), TEST 5 (Kanan) -->
+                <div class="grid grid-cols-12 gap-2.5 items-stretch mt-0.5">
+                    
+                    <!-- KIRI BAWAH: TEST 1a (Kawat AWG) & TEST 1b (Penetrasi Baja 4.7, 7.9, 11.1 mm) -->
+                    <div class="col-span-5 flex flex-col justify-between">
+                        <!-- Header Ketebalan Pelat TEST 1b -->
+                        <div class="grid grid-cols-12 text-[8.5px] font-bold text-center mb-0.5">
+                            <div class="col-span-4"></div>
+                            <div class="col-span-8 grid grid-cols-3">
+                                <span>4.7 mm</span>
+                                <span>7.9 mm</span>
+                                <span>11,1 mm</span>
+                            </div>
+                        </div>
+
+                        <!-- Area Utama AWG + Step Wedge -->
+                        <div class="flex items-stretch flex-1">
+                            <!-- Label Vertikal AWG -->
+                            <div class="flex items-center justify-center pr-1">
+                                <span class="font-bold text-[10px] -rotate-90 tracking-wider">AWG</span>
+                            </div>
+
+                            <!-- 4 Baris AWG (36, 32, 30, 24) -->
+                            <div class="flex-1 flex flex-col justify-between gap-1 relative">
+                                <!-- Lingkaran putus-putus indikator pada AWG 30 & 24 sesuai gambar -->
+                                <div class="absolute left-[14%] bottom-0 w-[18%] h-[52%] border border-dashed border-black rounded-full pointer-events-none z-10"></div>
+                                <div class="absolute left-[31%] bottom-[22%] w-[21%] h-[32%] border border-dashed border-black rounded-full pointer-events-none z-10"></div>
+                                <div class="absolute left-[31%] bottom-0 w-[21%] h-[26%] border border-dashed border-black rounded-full pointer-events-none z-10"></div>
+
+                                ${awgRows.map((awg, rIdx) => `
+                                    <div class="grid grid-cols-12 items-center h-7">
+                                        <!-- Angka AWG (Posisi vertikal -90deg sesuai gambar) -->
+                                        <div class="col-span-1 text-[9px] font-bold text-right pr-1 flex items-center justify-end">
+                                            <span class="-rotate-90 inline-block">${awg}</span>
+                                        </div>
+                                        
+                                        <!-- TEST 1a: Kawat melengkung + kotak centang -->
+                                        <div class="col-span-3 h-full border border-black/50 bg-[#d1d5db] flex items-center justify-center relative overflow-hidden">
+                                            <!-- Simulasi kawat sinus/gelombang -->
+                                            <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 60 28" preserveAspectRatio="none">
+                                                <path d="M 0 14 Q 15 ${4 + rIdx*1.5}, 30 14 T 60 14" fill="none" stroke="#334155" stroke-width="${0.6 + rIdx*0.35}" />
+                                            </svg>
+                                            <div class="z-10">
+                                                ${createCheckboxHTML(`${prefix}_t1a_${awg}`, 'w-3.5 h-3.5')}
+                                            </div>
+                                        </div>
+
+                                        <!-- TEST 1b: 3 Kolom Ketebalan (4.7 mm, 7.9 mm, 11.1 mm) -->
+                                        <div class="col-span-8 grid grid-cols-3 h-full border-y border-r border-black">
+                                            <div class="bg-[#b8bcc2] border-r border-black/60 flex items-center justify-center relative">
+                                                <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 60 28" preserveAspectRatio="none">
+                                                    <path d="M 0 14 Q 15 6, 30 14 T 60 14" fill="none" stroke="#1e293b" stroke-width="${0.6 + rIdx*0.35}" />
+                                                </svg>
+                                                <div class="z-10">${createCheckboxHTML(`${prefix}_t1b_${awg}_47`, 'w-3.5 h-3.5')}</div>
+                                            </div>
+                                            <div class="bg-[#787c82] border-r border-black/60 flex items-center justify-center relative">
+                                                <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 60 28" preserveAspectRatio="none">
+                                                    <path d="M 0 14 Q 15 6, 30 14 T 60 14" fill="none" stroke="#0f172a" stroke-width="${0.6 + rIdx*0.35}" />
+                                                </svg>
+                                                <div class="z-10">${createCheckboxHTML(`${prefix}_t1b_${awg}_79`, 'w-3.5 h-3.5')}</div>
+                                            </div>
+                                            <div class="bg-[#4b4e53] flex items-center justify-center relative">
+                                                <div class="z-10">${createCheckboxHTML(`${prefix}_t1b_${awg}_111`, 'w-3.5 h-3.5')}</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <!-- Label Bawah TEST 1a & TEST 1b (Dengan garis putus-putus melingkari label TEST 1b sesuai gambar) -->
+                        <div class="grid grid-cols-12 text-[10px] font-bold mt-1 items-center">
+                            <div class="col-span-5 text-center">TEST 1a</div>
+                            <div class="col-span-7 text-center">
+                                <span class="inline-block border border-dashed border-black rounded-full px-3 py-0.5">TEST 1b</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TENGAH BAWAH: TEST 4 (Resolusi Spasial / Kisi-kisi 1.5mm, 2.0mm, 1.0mm gaps) -->
+                    <div class="col-span-5 flex flex-col justify-between">
+                        <div class="border border-black bg-[#dfe1e4] p-1.5 flex-1 flex flex-col justify-between relative">
+                            
+                            <!-- Baris 1: 1.5 mm gaps -->
+                            <div class="flex items-center justify-between gap-1">
+                                <div class="flex flex-col items-center">
+                                    <span class="text-[8.5px] font-bold mb-0.5">1.5 mm gaps</span>
+                                    <div class="flex items-center gap-1">
+                                        <!-- Kisi horizontal -->
+                                        <div class="flex flex-col gap-[1.5px] w-7">
+                                            <span class="h-[1.5px] bg-black w-full"></span>
+                                            <span class="h-[1.5px] bg-black w-full"></span>
+                                            <span class="h-[1.5px] bg-black w-full"></span>
+                                            <span class="h-[1.5px] bg-black w-full"></span>
+                                        </div>
+                                        ${createCheckboxHTML(`${prefix}_t4_15_h`, 'w-3.5 h-3.5')}
+                                    </div>
+                                </div>
+                                <!-- Kisi vertikal 1.5mm -->
+                                <div class="flex items-center gap-1 pr-4">
+                                    <div class="flex gap-[1.5px] h-4">
+                                        <span class="w-[1.5px] bg-black h-full"></span>
+                                        <span class="w-[1.5px] bg-black h-full"></span>
+                                        <span class="w-[1.5px] bg-black h-full"></span>
+                                        <span class="w-[1.5px] bg-black h-full"></span>
+                                    </div>
+                                    ${createCheckboxHTML(`${prefix}_t4_15_v`, 'w-3.5 h-3.5')}
+                                </div>
+                            </div>
+
+                            <!-- Baris 2: 2.0 mm gaps -->
+                            <div class="flex items-center justify-between gap-1 my-0.5">
+                                <div class="flex flex-col items-center pl-5 relative">
+                                    <span class="text-[8.5px] font-bold mb-0.5">2.0 mm gaps</span>
+                                    <div class="flex items-center gap-1 relative">
+                                        <!-- Oval putus-putus pada kisi horizontal 2.0 mm gaps -->
+                                        <div class="relative flex items-center gap-1 px-1 py-0.5">
+                                            <div class="absolute inset-0 border border-dashed border-black rounded-full pointer-events-none"></div>
+                                            <!-- Kisi horizontal kiri -->
+                                            <div class="flex flex-col gap-[2px] w-6">
+                                                <span class="h-[2px] bg-black w-full"></span>
+                                                <span class="h-[2px] bg-black w-full"></span>
+                                                <span class="h-[2px] bg-black w-full"></span>
+                                                <span class="h-[2px] bg-black w-full"></span>
+                                            </div>
+                                            ${createCheckboxHTML(`${prefix}_t4_20_h`, 'w-3.5 h-3.5')}
+                                        </div>
+                                        <!-- Kisi horizontal kanan -->
+                                        <div class="flex flex-col gap-[2px] w-6">
+                                            <span class="h-[2px] bg-black w-full"></span>
+                                            <span class="h-[2px] bg-black w-full"></span>
+                                            <span class="h-[2px] bg-black w-full"></span>
+                                            <span class="h-[2px] bg-black w-full"></span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Kisi vertikal 2.0mm di kanan dengan oval putus-putus -->
+                                <div class="relative flex flex-col items-center px-1.5 py-0.5">
+                                    <div class="absolute inset-0 border border-dashed border-black rounded-full pointer-events-none"></div>
+                                    <div class="flex gap-[2px] h-3 mb-0.5">
+                                        <span class="w-[2px] bg-black h-full"></span>
+                                        <span class="w-[2px] bg-black h-full"></span>
+                                        <span class="w-[2px] bg-black h-full"></span>
+                                        <span class="w-[2px] bg-black h-full"></span>
+                                    </div>
+                                    ${createCheckboxHTML(`${prefix}_t4_20_v`, 'w-3.5 h-3.5')}
+                                    <div class="flex gap-[2px] h-3 mt-0.5">
+                                        <span class="w-[2px] bg-black h-full"></span>
+                                        <span class="w-[2px] bg-black h-full"></span>
+                                        <span class="w-[2px] bg-black h-full"></span>
+                                        <span class="w-[2px] bg-black h-full"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Baris 3: 1.0 mm gaps -->
+                            <div class="flex items-center justify-between gap-1">
+                                <div class="flex flex-col items-center">
+                                    <span class="text-[8.5px] font-bold mb-0.5">1.0 mm gaps</span>
+                                    <div class="flex items-center gap-1">
+                                        <!-- Kisi horizontal rapat -->
+                                        <div class="flex flex-col gap-[1px] w-7">
+                                            <span class="h-[1px] bg-black w-full"></span>
+                                            <span class="h-[1px] bg-black w-full"></span>
+                                            <span class="h-[1px] bg-black w-full"></span>
+                                            <span class="h-[1px] bg-black w-full"></span>
+                                            <span class="h-[1px] bg-black w-full"></span>
+                                        </div>
+                                        ${createCheckboxHTML(`${prefix}_t4_10_h`, 'w-3.5 h-3.5')}
+                                    </div>
+                                </div>
+                                <!-- Kisi vertikal 1.0mm -->
+                                <div class="flex items-center gap-1 pr-4">
+                                    <div class="flex gap-[1px] h-4">
+                                        <span class="w-[1px] bg-black h-full"></span>
+                                        <span class="w-[1px] bg-black h-full"></span>
+                                        <span class="w-[1px] bg-black h-full"></span>
+                                        <span class="w-[1px] bg-black h-full"></span>
+                                        <span class="w-[1px] bg-black h-full"></span>
+                                    </div>
+                                    ${createCheckboxHTML(`${prefix}_t4_10_v`, 'w-3.5 h-3.5')}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-center text-[10px] font-bold mt-1">TEST 4</div>
+                    </div>
+
+                    <!-- KANAN BAWAH: TEST 5 (Thin Metal Imaging: 0.05 mm, 0.10 mm, 0.15 mm) -->
+                    <div class="col-span-2 flex flex-col justify-between">
+                        <div class="flex-1 flex items-stretch">
+                            <!-- 3 Kotak Vertikal TEST 5 -->
+                            <div class="flex-1 border border-black bg-[#d8dadc] flex flex-col justify-between relative">
+                                <!-- 2 Lingkaran putus-putus melingkupi kotak atas-tengah dan tengah-bawah sesuai gambar -->
+                                <div class="absolute inset-x-0.5 top-[14%] h-[36%] border border-dashed border-black rounded-full pointer-events-none z-10"></div>
+                                <div class="absolute inset-x-0.5 bottom-[14%] h-[36%] border border-dashed border-black rounded-full pointer-events-none z-10"></div>
+
+                                <div class="flex-1 border-b border-black flex items-center justify-center">
+                                    ${createCheckboxHTML(`${prefix}_t5_005`, 'w-3.5 h-3.5')}
+                                </div>
+                                <div class="flex-1 border-b border-black flex items-center justify-center">
+                                    ${createCheckboxHTML(`${prefix}_t5_010`, 'w-3.5 h-3.5')}
+                                </div>
+                                <div class="flex-1 flex items-center justify-center">
+                                    ${createCheckboxHTML(`${prefix}_t5_015`, 'w-3.5 h-3.5')}
+                                </div>
+                            </div>
+                            <!-- Label Vertikal Ukuran mm -->
+                            <div class="w-4 flex flex-col justify-between py-1 text-[7.5px] font-bold items-center">
+                                <span class="-rotate-90 whitespace-nowrap">0.05 mm</span>
+                                <span class="-rotate-90 whitespace-nowrap">0.10 mm</span>
+                                <span class="-rotate-90 whitespace-nowrap">0.15 mm</span>
+                            </div>
+                        </div>
+                        <div class="text-center text-[10px] font-bold mt-1 pr-3">TEST 5</div>
+                    </div>
+
+                </div>
+            </div>
+            `;
+        }
+
+        /**
+         * Mengubah status kotak centang saat diklik:
+         * null -> 'pass' (✓) -> 'fail' (✗) -> null
+         */
+        function toggleCheck(id) {
+            const current = testStates[id];
+            let next = null;
+            if (current === null) next = 'pass';
+            else if (current === 'pass') next = 'fail';
+            else next = null;
+
+            testStates[id] = next;
+            manualOverrideResult = null; // Kembalikan ke evaluasi otomatis
+            updateCheckboxUI(id);
+            evaluateOverallResult();
+            saveAutoDraft();
+        }
+
+        /**
+         * Memperbarui tampilan visual kotak centang tertentu
+         */
+        function updateCheckboxUI(id) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const state = testStates[id];
+
+            el.classList.remove('bg-white', 'bg-emerald-100', 'border-emerald-700', 'text-emerald-900', 'bg-rose-100', 'border-rose-700', 'text-rose-900');
+
+            if (state === 'pass') {
+                el.innerHTML = '&radic;';
+                el.classList.add('bg-emerald-100', 'border-emerald-700', 'text-emerald-900');
+            } else if (state === 'fail') {
+                el.innerHTML = '&times;';
+                el.classList.add('bg-rose-100', 'border-rose-700', 'text-rose-900');
+            } else {
+                el.innerHTML = '';
+                el.classList.add('bg-white');
+            }
+        }
+
+        /**
+         * Logika Evaluasi Otomatis Sesuai Aturan Dokumen:
+         * - Jika ada satu saja test bernilai 'fail' (✗) -> Otomatis FAIL*)
+         * - Jika semua indikator bernilai 'pass' (✓) -> Otomatis PASS
+         */
+        function evaluateOverallResult() {
+            const keys = Object.keys(testStates);
+            const total = keys.length;
+            let filled = 0;
+            let hasFail = false;
+
+            keys.forEach(k => {
+                if (testStates[k] !== null) filled++;
+                if (testStates[k] === 'fail') hasFail = true;
+            });
+
+            // Update badge progres
+            document.getElementById('progressBadge').textContent = `Terisi: ${filled} / ${total} indikator`;
+
+            const boxPass = document.getElementById('box-pass');
+            const boxFail = document.getElementById('box-fail');
+            const badgePass = document.getElementById('auto-badge-pass');
+            const badgeFail = document.getElementById('auto-badge-fail');
+
+            // Reset tampilan kotak hasil
+            boxPass.innerHTML = '';
+            boxFail.innerHTML = '';
+            boxPass.classList.remove('bg-emerald-200');
+            boxFail.classList.remove('bg-rose-200');
+            badgePass.classList.add('hidden');
+            badgeFail.classList.add('hidden');
+
+            let finalStatus = manualOverrideResult;
+
+            if (!finalStatus) {
+                if (hasFail) {
+                    finalStatus = 'FAIL';
+                } else if (filled === total && total > 0) {
+                    finalStatus = 'PASS';
+                }
+            }
+
+            if (finalStatus === 'PASS') {
+                boxPass.innerHTML = '&radic;';
+                boxPass.classList.add('bg-emerald-200');
+                badgePass.classList.remove('hidden');
+            } else if (finalStatus === 'FAIL') {
+                boxFail.innerHTML = '&radic;';
+                boxFail.classList.add('bg-rose-200');
+                badgeFail.classList.remove('hidden');
+            }
+        }
+
+        /**
+         * Memungkinkan klik manual pada kotak PASS atau FAIL
+         */
+        function manualSetResult(status) {
+            manualOverrideResult = (manualOverrideResult === status) ? null : status;
+            evaluateOverallResult();
+        }
+
+        /**
+         * Mengisi semua indikator dengan tanda Terpenuhi (✓)
+         */
+        function markAllPass() {
+            Object.keys(testStates).forEach(id => {
+                testStates[id] = 'pass';
+                updateCheckboxUI(id);
+            });
+            manualOverrideResult = null;
+            evaluateOverallResult();
+            showToast('Seluruh indikator (Generator Atas/Bawah & Samping) ditandai Terpenuhi (✓)');
+        }
+
+        /**
+         * Mengatur ulang seluruh formulir
+         */
+        function resetForm() {
+            Object.keys(testStates).forEach(id => {
+                testStates[id] = null;
+                updateCheckboxUI(id);
+            });
+            manualOverrideResult = null;
+            evaluateOverallResult();
+            clearSig(1);
+            clearSig(2);
+            showToast('Formulir berhasil di-reset ke kondisi awal');
+        }
+
+        /**
+         * Inisialisasi Canvas Tanda Tangan Digital (Mouse & Touch)
+         */
+        function initSignaturePad(num) {
+            const canvas = document.getElementById(`sigCanvas${num}`);
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.6;
+            ctx.lineCap = 'round';
+
+            let drawing = false;
+
+            const getPos = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return {
+                    x: (clientX - rect.left) * (canvas.width / rect.width),
+                    y: (clientY - rect.top) * (canvas.height / rect.height)
+                };
+            };
+
+            const startDraw = (e) => {
+                drawing = true;
+                const pos = getPos(e);
+                ctx.beginPath();
+                ctx.moveTo(pos.x, pos.y);
+                if (e.cancelable) e.preventDefault();
+            };
+
+            const moveDraw = (e) => {
+                if (!drawing) return;
+                const pos = getPos(e);
+                ctx.lineTo(pos.x, pos.y);
+                ctx.stroke();
+                if (e.cancelable) e.preventDefault();
+            };
+
+            const endDraw = () => {
+                drawing = false;
+            };
+
+            canvas.addEventListener('mousedown', startDraw);
+            canvas.addEventListener('mousemove', moveDraw);
+            window.addEventListener('mouseup', endDraw);
+
+            canvas.addEventListener('touchstart', startDraw, { passive: false });
+            canvas.addEventListener('touchmove', moveDraw, { passive: false });
+            canvas.addEventListener('touchend', endDraw);
+        }
+
+        function clearSig(num) {
+            const canvas = document.getElementById(`sigCanvas${num}`);
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        /**
+         * Mengekspor seluruh data formulir dan hasil pengujian ke format JSON terstruktur
+         */
+        function exportJSON() {
+            const boxPass = document.getElementById('box-pass').innerHTML !== '';
+            const boxFail = document.getElementById('box-fail').innerHTML !== '';
+
+            const payload = {
+                dokumen: "CHECK LIST PENGUJIAN HARIAN MESIN X-RAY BAGASI DAN CABIN MULTI VIEW PADA KONDISI NORMAL (HIJAU)",
+                halaman: "-88-",
+                lembar: "LEMBAR 1 DARI 1",
+                identitas: {
+                    nama_operator_penerbangan: document.getElementById('operatorName').value || null,
+                    tanggal_waktu_pengujian: document.getElementById('testDateTime').value || null,
+                    lokasi_penempatan_gedung: document.getElementById('locationName').value || null,
+                    merk_tipe_nomor_seri: document.getElementById('machineSerial').value || null,
+                    nomor_tanggal_sertifikat: document.getElementById('certificateInfo').value || null
+                },
+                pengujian: {
+                    generator_atas_bawah: filterStatesByPrefix('top_'),
+                    generator_samping: filterStatesByPrefix('side_')
+                },
+                hasil_evaluasi: boxFail ? "FAIL (Tidak dioperasikan dan hubungi personel faskampen)" : (boxPass ? "PASS" : "BELUM LENGKAP"),
+                personel_pengamanan_penerbangan: [
+                    document.getElementById('personnel1').value || null,
+                    document.getElementById('personnel2').value || null
+                ]
+            };
+
+            document.getElementById('jsonOutput').value = JSON.stringify(payload, null, 2);
+            document.getElementById('customModal').classList.remove('hidden');
+        }
+
+        function filterStatesByPrefix(prefix) {
+            const res = {};
+            Object.keys(testStates).forEach(k => {
+                if (k.startsWith(prefix)) {
+                    const cleanKey = k.replace(prefix, '');
+                    res[cleanKey] = testStates[k] === 'pass' ? 'Terpenuhi (✓)' : (testStates[k] === 'fail' ? 'Tidak terpenuhi (✗)' : 'Belum diuji');
+                }
+            });
+            return res;
+        }
+
+        /**
+         * Mengonversi diagram teknis menjadi gambar beresolusi tinggi secara native
+         * pada HTML5 Canvas agar seluruh bentuk, garis putus-putus, kisi TEST 4, dan
+         * status centang (✓ / ✕) muncul jelas pada spreadsheet maupun Google Sheet.
+         */
+        async function renderDiagramToDataURL(elementId, width = 760, height = 332, mimeType = 'image/jpeg', quality = 0.88) {
+            const targetEl = document.getElementById(elementId);
+            if (!targetEl) return '';
+
+            try {
+                const scale = 1.5;
+                const canvas = document.createElement('canvas');
+                canvas.width = width * scale;
+                canvas.height = height * scale;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return '';
+
+                ctx.scale(scale, scale);
+                ctx.scale(width / 960, height / 430);
+
+                const isTop = elementId.includes('top');
+                const prefix = isTop ? 'top' : 'side';
+
+                // Latar belakang abu-abu muda & bingkai hitam luar sesuai tampilan aplikasi
+                ctx.fillStyle = '#e2e4e6';
+                ctx.fillRect(0, 0, width, height);
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(1, 1, width - 2, height - 2);
+
+                const drawStatusBox = (id, x, y, w, h) => {
+                    const st = testStates[id];
+                    ctx.save();
+                    if (st === 'pass') {
+                        ctx.fillStyle = '#dcfce7';
+                        ctx.strokeStyle = '#15803d';
+                    } else if (st === 'fail') {
+                        ctx.fillStyle = '#ffe4e6';
+                        ctx.strokeStyle = '#be123c';
+                    } else {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.strokeStyle = '#000000';
+                    }
+                    ctx.fillRect(x, y, w, h);
+                    ctx.lineWidth = 1.4;
+                    ctx.strokeRect(x, y, w, h);
+
+                    if (st === 'pass' || st === 'fail') {
+                        ctx.fillStyle = st === 'pass' ? '#14532d' : '#881337';
+                        ctx.font = `bold ${Math.max(10, Math.floor(h * 0.72))}px Inter, sans-serif`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(st === 'pass' ? '✓' : '✕', x + w / 2, y + h / 2 + 0.5);
+                    }
+                    ctx.restore();
+                };
+
+                const drawDashedOval = (cx, cy, rx, ry) => {
+                    ctx.save();
+                    ctx.strokeStyle = '#000000';
+                    ctx.lineWidth = 1.3;
+                    ctx.setLineDash([4, 3]);
+                    ctx.beginPath();
+                    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                };
+
+                // --- BAGIAN ATAS KIRI: TEST 2a & TEST 2b ---
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 14px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('TEST 2a', 175, 26);
+
+                const t2aX = 80, t2aY = 34, t2aW = 190, t2aH = 54;
+                ctx.fillStyle = '#9ca3af';
+                ctx.fillRect(t2aX, t2aY, t2aW, t2aH);
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 1.4;
+                ctx.strokeRect(t2aX, t2aY, t2aW, t2aH);
+
+                // SALT (kiri)
+                ctx.fillStyle = '#6b7280';
+                ctx.fillRect(t2aX + 5, t2aY + 5, 72, t2aH - 10);
+                ctx.strokeRect(t2aX + 5, t2aY + 5, 72, t2aH - 10);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(t2aX + 26, t2aY + 18, 30, 18);
+                ctx.strokeRect(t2aX + 26, t2aY + 18, 30, 18);
+                ctx.save();
+                ctx.translate(t2aX + 41, t2aY + 27);
+                ctx.rotate(-Math.PI / 2);
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 9px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('SALT', 0, 0);
+                ctx.restore();
+
+                // SUGAR (kanan)
+                ctx.fillStyle = '#9ca3af';
+                ctx.fillRect(t2aX + 113, t2aY + 5, 72, t2aH - 10);
+                ctx.strokeRect(t2aX + 113, t2aY + 5, 72, t2aH - 10);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(t2aX + 130, t2aY + 18, 38, 18);
+                ctx.strokeRect(t2aX + 130, t2aY + 18, 38, 18);
+                ctx.save();
+                ctx.translate(t2aX + 149, t2aY + 27);
+                ctx.rotate(-Math.PI / 2);
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 9px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('SUGAR', 0, 0);
+                ctx.restore();
+
+                drawStatusBox(`${prefix}_t2a`, t2aX + 86, t2aY + 18, 18, 18);
+                drawDashedOval(t2aX + t2aW / 2, t2aY + t2aH / 2, t2aW / 2 + 8, t2aH / 2 + 4);
+
+                // TEST 2b
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 14px Inter, sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText('TEST 2b', 240, 111);
+                drawStatusBox(`${prefix}_t2b`, 248, 97, 18, 18);
+
+                // --- BAGIAN ATAS KANAN: TEST 3 (14 - 30) ---
+                const t3Cols = [
+                    { label: '14', color: '#e5e7eb' },
+                    { label: '16', color: '#d1d5db' },
+                    { label: '18', color: '#cbd5e1' },
+                    { label: '20', color: '#64748b' },
+                    { label: '22', color: '#475569' },
+                    { label: '24', color: '#334155' },
+                    { label: '26', color: '#27272a' },
+                    { label: '28', color: '#18181b' },
+                    { label: '30', color: '#09090b' }
+                ];
+
+                const t3X = 415, t3Y = 34, t3W = 515, t3H = 54;
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 14px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('TEST 3', t3X + t3W / 2, 26);
+
+                const colW = t3W / t3Cols.length;
+                t3Cols.forEach((col, i) => {
+                    const cx = t3X + i * colW;
+                    ctx.fillStyle = col.color;
+                    ctx.fillRect(cx, t3Y, colW, t3H);
+                    ctx.strokeStyle = '#000000';
+                    ctx.lineWidth = 1.2;
+                    ctx.strokeRect(cx, t3Y, colW, t3H);
+
+                    drawStatusBox(`${prefix}_t3_${col.label}`, cx + colW / 2 - 8, t3Y + 8, 16, 16);
+
+                    ctx.save();
+                    ctx.translate(cx + colW / 2, t3Y + t3H + 16);
+                    ctx.rotate(-Math.PI / 2);
+                    ctx.fillStyle = '#000000';
+                    ctx.font = 'bold 11px Inter, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(col.label, 0, 0);
+                    ctx.restore();
+                });
+
+                drawDashedOval(t3X + colW * 1.5, t3Y + t3H / 2, colW * 1.55, t3H / 2 + 3);
+
+                // --- BAGIAN BAWAH KIRI: TEST 1a & TEST 1b ---
+                const awgRows = ['36', '32', '30', '24'];
+                const t1StartX = 52, t1StartY = 165, rowH = 38;
+
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 11px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('4.7 mm', t1StartX + 125, 152);
+                ctx.fillText('7.9 mm', t1StartX + 205, 152);
+                ctx.fillText('11,1 mm', t1StartX + 285, 152);
+
+                ctx.save();
+                ctx.translate(22, t1StartY + (rowH * 4) / 2);
+                ctx.rotate(-Math.PI / 2);
+                ctx.font = 'bold 13px Inter, sans-serif';
+                ctx.fillText('AWG', 0, 0);
+                ctx.restore();
+
+                awgRows.forEach((awg, rIdx) => {
+                    const ry = t1StartY + rIdx * rowH;
+
+                    ctx.save();
+                    ctx.translate(42, ry + rowH / 2);
+                    ctx.rotate(-Math.PI / 2);
+                    ctx.font = 'bold 11px Inter, sans-serif';
+                    ctx.fillText(awg, 0, 0);
+                    ctx.restore();
+
+                    // TEST 1a + simulasi kawat gelombang
+                    ctx.fillStyle = '#d1d5db';
+                    ctx.fillRect(t1StartX, ry, 58, rowH);
+                    ctx.strokeStyle = '#000000';
+                    ctx.lineWidth = 1.1;
+                    ctx.strokeRect(t1StartX, ry, 58, rowH);
+
+                    ctx.save();
+                    ctx.strokeStyle = '#334155';
+                    ctx.lineWidth = 0.8 + rIdx * 0.3;
+                    ctx.beginPath();
+                    ctx.moveTo(t1StartX, ry + rowH / 2);
+                    ctx.quadraticCurveTo(t1StartX + 14, ry + 6 + rIdx * 1.5, t1StartX + 29, ry + rowH / 2);
+                    ctx.quadraticCurveTo(t1StartX + 44, ry + rowH - 6 - rIdx * 1.5, t1StartX + 58, ry + rowH / 2);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    drawStatusBox(`${prefix}_t1a_${awg}`, t1StartX + 21, ry + 11, 16, 16);
+
+                    // TEST 1b (4.7mm, 7.9mm, 11.1mm)
+                    const bCols = [
+                        { suffix: '47', color: '#b8bcc2', x: t1StartX + 85, w: 80 },
+                        { suffix: '79', color: '#787c82', x: t1StartX + 165, w: 80 },
+                        { suffix: '111', color: '#4b4e53', x: t1StartX + 245, w: 80 }
+                    ];
+                    bCols.forEach(bc => {
+                        ctx.fillStyle = bc.color;
+                        ctx.fillRect(bc.x, ry, bc.w, rowH);
+                        ctx.strokeStyle = '#000000';
+                        ctx.lineWidth = 1.1;
+                        ctx.strokeRect(bc.x, ry, bc.w, rowH);
+                        drawStatusBox(`${prefix}_t1b_${awg}_${bc.suffix}`, bc.x + bc.w / 2 - 8, ry + 11, 16, 16);
+                    });
+                });
+
+                drawDashedOval(t1StartX + 114, t1StartY + rowH * 3.45, 32, rowH * 0.95);
+                drawDashedOval(t1StartX + 195, t1StartY + rowH * 2.5, 34, rowH * 0.52);
+                drawDashedOval(t1StartX + 195, t1StartY + rowH * 3.5, 34, rowH * 0.48);
+
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 13px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('TEST 1a', t1StartX + 29, t1StartY + rowH * 4 + 22);
+                ctx.fillText('TEST 1b', t1StartX + 205, t1StartY + rowH * 4 + 22);
+                drawDashedOval(t1StartX + 205, t1StartY + rowH * 4 + 17, 46, 13);
+
+                // --- BAGIAN BAWAH TENGAH: TEST 4 ---
+                const t4X = 415, t4Y = 148, t4W = 355, t4H = 172;
+                ctx.fillStyle = '#dfe1e4';
+                ctx.fillRect(t4X, t4Y, t4W, t4H);
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 1.3;
+                ctx.strokeRect(t4X, t4Y, t4W, t4H);
+
+                const drawHorizontalGrating = (gx, gy, gw, lines, gap) => {
+                    ctx.fillStyle = '#000000';
+                    for (let i = 0; i < lines; i++) {
+                        ctx.fillRect(gx, gy + i * gap, gw, 1.5);
+                    }
+                };
+                const drawVerticalGrating = (gx, gy, gh, lines, gap) => {
+                    ctx.fillStyle = '#000000';
+                    for (let i = 0; i < lines; i++) {
+                        ctx.fillRect(gx + i * gap, gy, 1.5, gh);
+                    }
+                };
+
+                // 1.5 mm gaps
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 10px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('1.5 mm gaps', t4X + 66, t4Y + 18);
+                drawHorizontalGrating(t4X + 24, t4Y + 26, 48, 4, 4);
+                drawStatusBox(`${prefix}_t4_15_h`, t4X + 82, t4Y + 25, 16, 16);
+
+                drawVerticalGrating(t4X + 225, t4Y + 24, 24, 4, 4);
+                drawStatusBox(`${prefix}_t4_15_v`, t4X + 250, t4Y + 28, 16, 16);
+
+                // 2.0 mm gaps
+                ctx.fillStyle = '#000000';
+                ctx.fillText('2.0 mm gaps', t4X + 118, t4Y + 72);
+                drawHorizontalGrating(t4X + 64, t4Y + 82, 42, 4, 4.5);
+                drawStatusBox(`${prefix}_t4_20_h`, t4X + 114, t4Y + 82, 16, 16);
+                drawDashedOval(t4X + 96, t4Y + 90, 44, 15);
+                drawHorizontalGrating(t4X + 152, t4Y + 82, 42, 4, 4.5);
+
+                drawVerticalGrating(t4X + 282, t4Y + 60, 22, 4, 4.5);
+                drawStatusBox(`${prefix}_t4_20_v`, t4X + 284, t4Y + 86, 16, 16);
+                drawVerticalGrating(t4X + 282, t4Y + 108, 22, 4, 4.5);
+                drawDashedOval(t4X + 292, t4Y + 95, 22, 40);
+
+                // 1.0 mm gaps
+                ctx.fillStyle = '#000000';
+                ctx.fillText('1.0 mm gaps', t4X + 66, t4Y + 132);
+                drawHorizontalGrating(t4X + 24, t4Y + 140, 48, 5, 3);
+                drawStatusBox(`${prefix}_t4_10_h`, t4X + 82, t4Y + 140, 16, 16);
+
+                drawVerticalGrating(t4X + 225, t4Y + 138, 24, 5, 3);
+                drawStatusBox(`${prefix}_t4_10_v`, t4X + 250, t4Y + 142, 16, 16);
+
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 13px Inter, sans-serif';
+                ctx.fillText('TEST 4', t4X + t4W / 2, t4Y + t4H + 22);
+
+                // --- BAGIAN BAWAH KANAN: TEST 5 ---
+                const t5X = 805, t5Y = 148, t5W = 86, t5H = 172;
+                ctx.fillStyle = '#d8dadc';
+                ctx.fillRect(t5X, t5Y, t5W, t5H);
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 1.3;
+                ctx.strokeRect(t5X, t5Y, t5W, t5H);
+
+                const t5Step = t5H / 3;
+                const t5Items = [
+                    { suffix: '005', label: '0.05 mm', idx: 0 },
+                    { suffix: '010', label: '0.10 mm', idx: 1 },
+                    { suffix: '015', label: '0.15 mm', idx: 2 }
+                ];
+
+                t5Items.forEach(item => {
+                    const iy = t5Y + item.idx * t5Step;
+                    if (item.idx > 0) {
+                        ctx.beginPath();
+                        ctx.moveTo(t5X, iy);
+                        ctx.lineTo(t5X + t5W, iy);
+                        ctx.stroke();
+                    }
+                    drawStatusBox(`${prefix}_t5_${item.suffix}`, t5X + t5W / 2 - 8, iy + t5Step / 2 - 8, 16, 16);
+
+                    ctx.save();
+                    ctx.translate(t5X + t5W + 16, iy + t5Step / 2);
+                    ctx.rotate(-Math.PI / 2);
+                    ctx.fillStyle = '#000000';
+                    ctx.font = 'bold 10px Inter, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(item.label, 0, 0);
+                    ctx.restore();
+                });
+
+                drawDashedOval(t5X + t5W / 2, t5Y + t5Step * 1.0, t5W / 2 - 4, t5Step * 0.62);
+                drawDashedOval(t5X + t5W / 2, t5Y + t5Step * 2.0, t5W / 2 - 4, t5Step * 0.62);
+
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 13px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('TEST 5', t5X + t5W / 2, t5Y + t5H + 22);
+
+                if (mimeType === 'image/jpeg') {
+                    return canvas.toDataURL('image/jpeg', quality);
+                }
+                return canvas.toDataURL('image/png');
+            } catch (err) {
+                return '';
+            }
+        }
+
+        /**
+         * Memeriksa apakah canvas tanda tangan memiliki coretan piksel
+         */
+        function hasSignatureStroke(canvasId) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) return false;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return false;
+            try {
+                const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                for (let i = 3; i < pixels.length; i += 4) {
+                    if (pixels[i] > 10) return true;
+                }
+                return false;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        /**
+         * Mengirim data formulir lengkap beserta gambar diagram & tanda tangan ke Google Apps Script Web App
+         */
+        async function sendToGoogleSheet() {
+            const urlInput = document.getElementById('gsheetWebhookUrl');
+            const sendBtn = document.getElementById('btnSendGSheet');
+            const webhookUrl = urlInput ? urlInput.value.trim() : '';
+
+            if (!webhookUrl) {
+                setGSheetStatus('error', 'Masukkan URL Google Apps Script Web App terlebih dahulu.');
+                return;
+            }
+
+            let parsedUrl;
+            try {
+                parsedUrl = new URL(webhookUrl);
+            } catch (_) {
+                setGSheetStatus('error', 'Format URL Web App tidak valid. Pastikan diawali https://script.google.com/macros/s/...');
+                return;
+            }
+
+            if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/(exec|dev)$/i.test(parsedUrl.toString())) {
+                setGSheetStatus('error', 'URL harus berupa Web App Google Apps Script yang berakhiran /exec atau /dev.');
+                return;
+            }
+
+            localStorage.setItem(GSHEET_URL_STORAGE_KEY, webhookUrl);
+
+            if (sendBtn) {
+                sendBtn.disabled = true;
+                sendBtn.textContent = 'Menyiapkan & Mengirim...';
+            }
+            setGSheetStatus('info', 'Merender gambar diagram & mengirim data ke Google Sheet...');
+
+            try {
+                const [topImgSrc, sideImgSrc] = await Promise.all([
+                    renderDiagramToDataURL('diagram-top', 760, 332, 'image/jpeg', 0.86),
+                    renderDiagramToDataURL('diagram-side', 760, 332, 'image/jpeg', 0.86)
+                ]);
+
+                const boxPass = document.getElementById('box-pass')?.innerHTML !== '';
+                const boxFail = document.getElementById('box-fail')?.innerHTML !== '';
+                const sig1Url = hasSignatureStroke('sigCanvas1') ? (document.getElementById('sigCanvas1')?.toDataURL('image/png') || '') : '';
+                const sig2Url = hasSignatureStroke('sigCanvas2') ? (document.getElementById('sigCanvas2')?.toDataURL('image/png') || '') : '';
+                const driveOnlyMode = Boolean(document.getElementById('gsheetDriveOnlyMode')?.checked);
+
+                const payload = {
+                    dokumen: "CHECK LIST PENGUJIAN HARIAN MESIN X-RAY BAGASI DAN CABIN MULTI VIEW PADA KONDISI NORMAL (HIJAU)",
+                    halaman: "-88-",
+                    lembar: "LEMBAR 1 DARI 1",
+                    drive_only_mode: driveOnlyMode,
+                    identitas: {
+                        nama_operator_penerbangan: document.getElementById('operatorName')?.value || null,
+                        tanggal_waktu_pengujian: document.getElementById('testDateTime')?.value || null,
+                        lokasi_penempatan_gedung: document.getElementById('locationName')?.value || null,
+                        merk_tipe_nomor_seri: document.getElementById('machineSerial')?.value || null,
+                        nomor_tanggal_sertifikat: document.getElementById('certificateInfo')?.value || null
+                    },
+                    pengujian: {
+                        generator_atas_bawah: filterStatesByPrefix('top_'),
+                        generator_samping: filterStatesByPrefix('side_')
+                    },
+                    diagram_images: {
+                        generator_atas_bawah: topImgSrc,
+                        generator_samping: sideImgSrc
+                    },
+                    hasil_evaluasi: boxFail ? "FAIL (Tidak dioperasikan dan hubungi personel faskampen)" : (boxPass ? "PASS" : "BELUM LENGKAP"),
+                    personel_pengamanan_penerbangan: [
+                        document.getElementById('personnel1')?.value || null,
+                        document.getElementById('personnel2')?.value || null
+                    ],
+                    tanda_tangan: {
+                        personel_1: sig1Url,
+                        personel_2: sig2Url
+                    }
+                };
+
+                const jsonPayload = JSON.stringify(payload);
+                const approxBytes = new Blob([jsonPayload]).size;
+                if (approxBytes > 12 * 1024 * 1024) {
+                    throw new Error('Ukuran data melebihi batas pengiriman (' + (approxBytes / (1024 * 1024)).toFixed(1) + ' MB).');
+                }
+
+                const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const timeoutId = controller ? setTimeout(() => controller.abort(), 30000) : null;
+
+                try {
+                    const response = await fetch(webhookUrl, {
+                        method: 'POST',
+                        mode: 'cors',
+                        redirect: 'follow',
+                        headers: {
+                            'Content-Type': 'text/plain;charset=utf-8'
+                        },
+                        body: jsonPayload,
+                        signal: controller ? controller.signal : undefined
+                    });
+
+                    if (timeoutId) clearTimeout(timeoutId);
+
+                    let resultJson = null;
+                    try {
+                        resultJson = await response.json();
+                    } catch (_) {
+                        resultJson = null;
+                    }
+
+                    if (!response.ok || (resultJson && resultJson.status === 'error')) {
+                        const serverMsg = (resultJson && resultJson.message) ? resultJson.message : ('HTTP ' + response.status);
+                        throw new Error(serverMsg);
+                    }
+
+                    const sheetInfo = resultJson && resultJson.sheet ? ` pada tab "${resultJson.sheet}"` : '';
+                    const pdfInfo = resultJson && resultJson.pdfName ? ` & PDF (${resultJson.pdfName}) + JSON tersimpan di Google Drive (${resultJson.folderPath || ''})` : '';
+                    await saveCurrentToBackup(false);
+                    setGSheetStatus('success', `Berhasil tersimpan${sheetInfo}${pdfInfo} serta diarsipkan ke Backup 5 Tahun.`);
+                    showToast('Laporan PDF & JSON berhasil disimpan ke Google Drive!');
+                } catch (fetchErr) {
+                    if (timeoutId) clearTimeout(timeoutId);
+                    const isCorsOrNetwork = fetchErr && (fetchErr.name === 'TypeError' || /Failed to fetch|NetworkError|Load failed/i.test(fetchErr.message || ''));
+                    if (isCorsOrNetwork) {
+                        await fetch(webhookUrl, {
+                            method: 'POST',
+                            mode: 'no-cors',
+                            headers: {
+                                'Content-Type': 'text/plain;charset=utf-8'
+                            },
+                            body: jsonPayload
+                        });
+                        await saveCurrentToBackup(false);
+                        setGSheetStatus('success', 'Permintaan terkirim ke Google Apps Script (mode no-cors) & tersimpan ke Backup 5 Tahun. Pastikan deployment Web App diatur ke "Anyone" dan periksa tab baru di Google Sheet Anda.');
+                        showToast('Data dikirim ke Google Sheet. Periksa tab spreadsheet Anda.');
+                    } else {
+                        throw fetchErr;
+                    }
+                }
+            } catch (err) {
+                const errMsg = err && err.name === 'AbortError'
+                    ? 'Waktu pengiriman habis (timeout). Periksa koneksi atau coba lagi.'
+                    : (err && err.message ? err.message : 'Terjadi kesalahan saat mengirim data.');
+                setGSheetStatus('error', 'Gagal mengirim data ke Google Sheet: ' + errMsg);
+            } finally {
+                if (sendBtn) {
+                    sendBtn.disabled = false;
+                    sendBtn.textContent = 'Kirim Sekarang ke Google Sheet';
+                }
+            }
+        }
+
+        const GSHEET_URL_STORAGE_KEY = 'xray_checklist_gsheet_webhook_url_v1';
+
+        /**
+         * Menampilkan pesan status pada modal Google Sheet
+         */
+        function setGSheetStatus(type, message) {
+            const box = document.getElementById('gsheetStatusBox');
+            if (!box) return;
+
+            box.classList.remove(
+                'hidden',
+                'bg-rose-50', 'border-rose-300', 'text-rose-800',
+                'bg-emerald-50', 'border-emerald-300', 'text-emerald-800',
+                'bg-blue-50', 'border-blue-300', 'text-blue-800'
+            );
+
+            if (type === 'error') {
+                box.classList.add('bg-rose-50', 'border-rose-300', 'text-rose-800');
+            } else if (type === 'success') {
+                box.classList.add('bg-emerald-50', 'border-emerald-300', 'text-emerald-800');
+            } else {
+                box.classList.add('bg-blue-50', 'border-blue-300', 'text-blue-800');
+            }
+
+            box.textContent = message;
+        }
+
+        /**
+         * Membuka modal konfigurasi dan pengiriman ke Google Sheet
+         */
+        function openGoogleSheetModal() {
+            const modal = document.getElementById('gsheetModal');
+            if (!modal) return;
+
+            const urlInput = document.getElementById('gsheetWebhookUrl');
+            if (urlInput && !urlInput.value) {
+                try {
+                    const savedUrl = localStorage.getItem(GSHEET_URL_STORAGE_KEY);
+                    if (savedUrl) urlInput.value = savedUrl;
+                } catch (_) {}
+            }
+
+            const statusBox = document.getElementById('gsheetStatusBox');
+            if (statusBox) {
+                statusBox.classList.add('hidden');
+                statusBox.textContent = '';
+            }
+
+            modal.classList.remove('hidden');
+        }
+
+        /**
+         * Menutup modal Google Sheet
+         */
+        function closeGoogleSheetModal() {
+            const modal = document.getElementById('gsheetModal');
+            if (modal) {
+                modal.classList.add('hidden');
+            }
+        }
+
+        /**
+         * Menyalin template kode Google Apps Script ke clipboard
+         */
+        function copyAppsScriptCode() {
+            const textarea = document.getElementById('appsScriptTemplate');
+            if (!textarea) return;
+            textarea.select();
+            textarea.setSelectionRange(0, textarea.value.length);
+            try {
+                document.execCommand('copy');
+                showToast('Kode Google Apps Script berhasil disalin');
+            } catch (_) {
+                showToast('Silakan salin kode script secara manual');
+            }
+        }
+
+        /**
+         * Menutup modal ekspor JSON
+         */
+        function closeModal() {
+            const modal = document.getElementById('customModal');
+            if (modal) {
+                modal.classList.add('hidden');
+            }
+        }
+
+        /**
+         * Menyalin konten JSON ke clipboard
+         */
+        function copyJSON() {
+            const textarea = document.getElementById('jsonOutput');
+            if (!textarea) return;
+            textarea.select();
+            textarea.setSelectionRange(0, textarea.value.length);
+            try {
+                document.execCommand('copy');
+                showToast('Data JSON berhasil disalin ke clipboard');
+            } catch (_) {
+                showToast('Silakan salin teks JSON secara manual');
+            }
+        }
+
+        /**
+         * Menampilkan notifikasi singkat di sudut layar
+         */
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+            toast.textContent = message;
+            toast.classList.remove('hidden');
+            clearTimeout(window.__toastTimer);
+            window.__toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+
+        // Inisialisasi saat halaman dimuat
+        window.onload = function() {
+            document.getElementById('diagram-top').innerHTML = renderGeneratorDiagram('top');
+            document.getElementById('diagram-side').innerHTML = renderGeneratorDiagram('side');
+            
+            // Isi tanggal & waktu saat ini secara default bila belum ada draf tersimpan
+            const restoredDraft = loadAutoDraftIfAny();
+            if (!restoredDraft) {
+                const now = new Date();
+                const formattedDate = now.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) + 
+                                      ' / ' + now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+                document.getElementById('testDateTime').value = formattedDate;
+            }
+
+            bindAutoDraftListeners();
+            getOneYearBackups();
+            initSignaturePad(1);
+            initSignaturePad(2);
+            evaluateOverallResult();
+        };
+    </script>
+</body>
+</html>
